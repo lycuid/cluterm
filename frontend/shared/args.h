@@ -3,6 +3,6 @@
 
 #include <cluterm.h>
 
-char *const *args_parse(int, char *const *, Config *);
+char *const *args_parse(int, char *const *, ClutermConfig *);
 
 #endif

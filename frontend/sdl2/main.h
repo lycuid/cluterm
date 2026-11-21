@@ -19,7 +19,7 @@ typedef struct GFX_Context {
     int f_width, f_height;
 
     Frame frame;
-    const Config *config;
+    const ClutermConfig *config;
 } GFX_Context;
 
 extern const GFX_Context *gfx;

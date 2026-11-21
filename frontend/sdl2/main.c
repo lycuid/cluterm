@@ -236,11 +236,7 @@ static inline void sdl_init(void)
             ctx.config->padding.bottom,
         SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE));
     ctx.renderer =
-#ifdef SOFTWARE_RENDERED
-        tryp(SDL_CreateRenderer(ctx.window, -1, SDL_RENDERER_SOFTWARE));
-#else
         tryp(SDL_CreateRenderer(ctx.window, -1, SDL_RENDERER_ACCELERATED));
-#endif
 
     int rows = ctx.config->rows, cols = ctx.config->cols;
 
@@ -294,8 +290,8 @@ int main(int argc, char *const *argv)
     signal(SIGCHLD, signal_child);
     signal(SIGTERM, signal_quit);
 
-    Config cfg       = {0};
-    char *const *cmd = args_parse(argc, argv, &cfg);
+    ClutermConfig cfg = {0};
+    char *const *cmd  = args_parse(argc, argv, &cfg);
 
     ctx.config = &cfg;
     ctx.frame  = (Frame){0};
@@ -378,7 +374,10 @@ int main(int argc, char *const *argv)
             case SDL_TEXTINPUT: {
                 size_t len = strlen(e.text.text);
                 if (len > 0)
-                    guard(vt_mutex) { cluterm_text(term, e.text.text, len); }
+                    guard(vt_mutex)
+                    {
+                        cluterm_textinput(term, e.text.text, len);
+                    }
             } break;
 
             case SDL_KEYDOWN: {
@@ -391,12 +390,13 @@ int main(int argc, char *const *argv)
                             .code = (ClutermKeyCode)code,
                             .mod  = get_mod(e.key.keysym.mod),
                         };
-                        done = cluterm_keydown(term, &key);
+                        done = cluterm_keyinput(term, &key);
                     }
                 }
                 if (!done)
-                    handle_keydown(&e.key, ctx.config);
+                    handle_keydown(&e.key);
             } break;
+
             default: break;
             }
         }

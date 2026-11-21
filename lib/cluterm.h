@@ -16,13 +16,12 @@ typedef uint8_t ClutermMode;
 #define MODE_MOUSE_TRACKING  (1 << 5)
 
 struct Cluterm {
-    Config config;
-
-    VT_Parser vt_parser;
+    ClutermConfig config;
     ClutermBuffer buffer[2];
     ClutermMode mode;
     ClutermActions actions;
 
+    VT_Parser vt_parser;
     Theme theme;
     MouseReport mouse_report;
     Selection selection;

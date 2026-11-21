@@ -25,7 +25,7 @@ static inline ssize_t clipboard_paste(void)
     return 0;
 }
 
-void handle_keydown(const SDL_KeyboardEvent *key, const Config *config)
+void handle_keydown(const SDL_KeyboardEvent *key)
 {
     bool ctrl  = IS_SET_ANY(key->keysym.mod, KMOD_CTRL),
          shift = IS_SET_ANY(key->keysym.mod, KMOD_SHIFT);
@@ -63,7 +63,7 @@ void handle_keydown(const SDL_KeyboardEvent *key, const Config *config)
     case SDLK_MINUS: // fallthrough
     case SDLK_KP_MINUS:
         if (ctrl) {
-            f_delta = MAX(1 - config->font_size, f_delta - 1);
+            f_delta = MAX(1 - gfx->config->font_size, f_delta - 1);
             goto resize_font;
         }
         break;
@@ -72,7 +72,7 @@ void handle_keydown(const SDL_KeyboardEvent *key, const Config *config)
         SDL_GetDisplayDPI(0, &dpi.d, &dpi.h, &dpi.v);
         unsigned int hdpi = lroundf(dpi.h), vdpi = lroundf(dpi.v);
 
-        int size = config->font_size + f_delta;
+        int size = gfx->config->font_size + f_delta;
         TTF_SetFontSizeDPI(gfx->fonts[FontRegular], size, hdpi, vdpi);
         TTF_SetFontSizeDPI(gfx->fonts[FontBold], size, hdpi, vdpi);
         TTF_SetFontSizeDPI(gfx->fonts[FontItalic], size, hdpi, vdpi);

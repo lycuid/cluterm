@@ -9,7 +9,7 @@
 #include <include/cluterm/debug.h>
 #include <unistd.h>
 
-Cluterm *cluterm_init(const Config *config)
+Cluterm *cluterm_init(const ClutermConfig *config)
 {
 #if DEBUG_LVL >= 2 // {{{
     // clang-format off
@@ -25,7 +25,7 @@ Cluterm *cluterm_init(const Config *config)
 #endif // }}}
 
     Cluterm *term = calloc(1, sizeof(Cluterm));
-    memcpy(&term->config, config, sizeof(Config));
+    memcpy(&term->config, config, sizeof(ClutermConfig));
     parser_init(&term->vt_parser);
     term->mouse_report = (MouseReport){0};
     term->mode         = MODE_ALT_SCROLL;
@@ -93,7 +93,7 @@ done:
     return;
 }
 
-bool cluterm_keydown(Cluterm *term, ClutermKey *key)
+bool cluterm_keyinput(Cluterm *term, ClutermKey *key)
 {
     assert(term != NULL);
     return keydown(term, key);
@@ -130,6 +130,32 @@ static inline void snapshot_resize(ClutermSnapshot *snap, int rows, int cols)
     }
     snap->rows = rows, snap->cols = cols, snap->lines = lines;
     snap->dirty = realloc(snap->dirty, snap->rows * snap->cols * sizeof(bool));
+
+#if DUMP_DIRTY_FRAME >= 1
+    // {{{
+#if DUMP_DIRTY_FRAME >= 2
+    debug("\x1b[2J");
+#endif
+    static uint64_t frameno = 0;
+    debug("----------------- Frame begin: (%ld) -----------------\n",
+          ++frameno);
+    for (int y = 0; y < snap->rows; ++y) {
+        for (int x = 0; x < snap->cols; ++x) {
+            Cell cell = snap->lines[y]->cells[x];
+            if (snap->dirty[y * snap->cols + x]) {
+                UTF8_String utf8_string = {0};
+                utf8_encode(cell.value, utf8_string);
+                debug("%s", utf8_string);
+            } else {
+                debug(".");
+            }
+        }
+        debug(IS_SET(snap->lines[y]->state, LINE_WRAPPED) ? "↩" : "!");
+        debug("\n");
+    }
+    debug("----------------- Frame end -----------------\n");
+    // }}}
+#endif
 }
 
 void cluterm_snapshot(Cluterm *term, ClutermSnapshot *snap)
@@ -167,7 +193,7 @@ ssize_t cluterm_paste(Cluterm *term, const char *text)
     return n;
 }
 
-ssize_t cluterm_text(Cluterm *term, const char *buffer, size_t len)
+ssize_t cluterm_textinput(Cluterm *term, const char *buffer, size_t len)
 {
     assert(term != NULL);
     return cluterm_send(term, buffer, len);
@@ -191,4 +217,32 @@ void cluterm_destroy(Cluterm *term)
     buffer_destroy(&term->buffer[1]);
     free(term);
 }
+
+Rgb clutil_cellfg(const Cell *cell, const Theme *theme)
+{
+    if (IS_SET(cell->attrs.state, CELL_INVERSE))
+        return resolve_color(&cell->attrs.bg, theme);
+    return resolve_color(&cell->attrs.fg, theme);
+}
+
+Rgb clutil_cellbg(const Cell *cell, const Theme *theme)
+{
+    if (IS_SET(cell->attrs.state, CELL_INVERSE))
+        return resolve_color(&cell->attrs.fg, theme);
+    return resolve_color(&cell->attrs.bg, theme);
+}
+
+void clutil_snapshot_destroy(ClutermSnapshot *snap)
+{
+    if (snap->lines) {
+        for (int y = 0; y < snap->rows; ++y)
+            line_free(&snap->lines[y]);
+        free(snap->lines);
+        snap->lines = NULL;
+    }
+
+    free(snap->dirty);
+    snap->dirty = NULL;
+}
+
 // vim:fdm=marker

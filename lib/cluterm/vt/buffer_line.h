@@ -11,5 +11,6 @@
 
 BufferLine line_new(int);
 void line_copy(BufferLine, BufferLine, size_t);
+void line_free(BufferLine *);
 
 #endif

@@ -133,7 +133,7 @@ typedef struct Box {
     int top, right, bottom, left;
 } Box;
 
-typedef struct Config {
+typedef struct ClutermConfig {
     const char *title;
 
     int rows, cols, tab_width;
@@ -146,7 +146,7 @@ typedef struct Config {
 
     CursorStyle cursor_style;
     CursorShape cursor_shape;
-} Config;
+} ClutermConfig;
 
 typedef struct ClutermSnapshot {
     MEMBERS_FRAME_BUFFER
@@ -161,18 +161,22 @@ typedef struct ClutermActions {
 
 typedef struct Cluterm Cluterm;
 
-Cluterm *cluterm_init(const Config *);
+Cluterm *cluterm_init(const ClutermConfig *);
 void cluterm_set_actions(Cluterm *, ClutermActions);
 void cluterm_feed(Cluterm *, const uchar *, size_t);
 void cluterm_snapshot(Cluterm *, ClutermSnapshot *);
 ssize_t cluterm_paste(Cluterm *, const char *);
 void cluterm_resize(Cluterm *, int, int);
 void cluterm_destroy(Cluterm *);
-bool cluterm_keydown(Cluterm *, ClutermKey *);
+ssize_t cluterm_textinput(Cluterm *, const char *, size_t);
+bool cluterm_keyinput(Cluterm *, ClutermKey *);
 bool cluterm_mouse_button(Cluterm *, ClutermMouse *);
 bool cluterm_mouse_wheel(Cluterm *, ClutermMouse *);
 bool cluterm_mouse_motion(Cluterm *, ClutermMouse *);
 bool cluterm_frame_ready(Cluterm *);
-ssize_t cluterm_text(Cluterm *, const char *, size_t);
+
+Rgb clutil_cellfg(const Cell *, const Theme *);
+Rgb clutil_cellbg(const Cell *, const Theme *);
+void clutil_snapshot_destroy(ClutermSnapshot *);
 
 #endif

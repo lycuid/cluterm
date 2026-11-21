@@ -60,23 +60,9 @@ static inline void bar(Rgb color, SDL_Rect rect, size_t sz)
     SDL_RenderFillRect(gfx->renderer, &rect);
 }
 
-static inline Rgb cell_fg(const Cell *cell, const Theme *theme)
-{
-    if (IS_SET(cell->attrs.state, CELL_INVERSE))
-        return resolve_color(&cell->attrs.bg, theme);
-    return resolve_color(&cell->attrs.fg, theme);
-}
-
-static inline Rgb cell_bg(const Cell *cell, const Theme *theme)
-{
-    if (IS_SET(cell->attrs.state, CELL_INVERSE))
-        return resolve_color(&cell->attrs.fg, theme);
-    return resolve_color(&cell->attrs.bg, theme);
-}
-
 static inline bool cell_belongs_in_batch(const Cell *cell, const Theme *theme)
 {
-    Rgb fg = cell_fg(cell, theme), bg = cell_bg(cell, theme);
+    Rgb fg = clutil_cellfg(cell, theme), bg = clutil_cellbg(cell, theme);
 
     return fg == batch.fg && bg == batch.bg && cell->attrs.state == batch.state;
 }
@@ -86,8 +72,8 @@ static inline void batch_add(const Cell *cell, const Theme *theme, int x)
     if (!batch.len) {
         batch.x     = x;
         batch.state = cell->attrs.state;
-        batch.fg    = cell_fg(cell, theme);
-        batch.bg    = cell_bg(cell, theme);
+        batch.fg    = clutil_cellfg(cell, theme);
+        batch.bg    = clutil_cellbg(cell, theme);
     }
     batch.len++;
 }
@@ -148,7 +134,8 @@ static inline void draw_cursor(const Frame *frame)
         cell.attrs.bg = ColorRgb(color);
     }
 
-    Rgb fg = cell_fg(&cell, &snap->theme), bg = cell_bg(&cell, &snap->theme);
+    Rgb fg = clutil_cellfg(&cell, &snap->theme),
+        bg = clutil_cellbg(&cell, &snap->theme);
 
     background(bg, &dst);
     gcache_emit(cell, fg, c->y, c->x);
@@ -173,32 +160,6 @@ void frame_canvas_update(Frame *frame, bool fresh)
 {
     SDL_SetRenderTarget(gfx->renderer, frame->canvas.texture);
     struct ClutermSnapshot *snap = &frame->snapshot;
-
-#if DUMP_DIRTY_FRAME >= 1
-    // {{{
-#if DUMP_DIRTY_FRAME >= 2
-    debug("\x1b[2J");
-#endif
-    static uint64_t frameno = 0;
-    debug("----------------- Frame begin: (%ld) -----------------\n",
-          ++frameno);
-    for (int y = 0; y < snap->rows; ++y) {
-        for (int x = 0; x < snap->cols; ++x) {
-            Cell cell = snap->lines[y]->cells[x];
-            if (snap->dirty[y * snap->cols + x]) {
-                UTF8_String utf8_string = {0};
-                utf8_encode(cell.value, utf8_string);
-                debug("%s", utf8_string);
-            } else {
-                debug(".");
-            }
-        }
-        debug(IS_SET(snap->lines[y]->state, LINE_WRAPPED) ? "↩" : "!");
-        debug("\n");
-    }
-    debug("----------------- Frame end -----------------\n");
-    // }}}
-#endif
 
     for (int y = 0; y < snap->rows; ++y) {
         batch.y = y;
@@ -247,14 +208,6 @@ void frame_destroy(Frame *frame)
         SDL_DestroyTexture(frame->canvas.texture);
         frame->canvas.texture = NULL;
     }
-    if (frame->snapshot.lines) {
-        for (int y = 0; y < frame->snapshot.rows; ++y)
-            line_free(&frame->snapshot.lines[y]);
-        free(frame->snapshot.lines);
-        frame->snapshot.lines = NULL;
-    }
-
-    free(frame->snapshot.dirty);
-    frame->snapshot.dirty = NULL;
+    clutil_snapshot_destroy(&frame->snapshot);
 }
 // vim:fdm=marker

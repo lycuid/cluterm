@@ -42,9 +42,9 @@ typedef struct ClutermBuffer {
 
 void buffer_snapshot(const ClutermBuffer *, BufferLine *);
 
-void buffer_init(ClutermBuffer *, int, const Config *);
+void buffer_init(ClutermBuffer *, int, const ClutermConfig *);
 void buffer_destroy(ClutermBuffer *);
-void buffer_resize(ClutermBuffer *, const Config *, int, int);
+void buffer_resize(ClutermBuffer *, const ClutermConfig *, int, int);
 
 Cell getcell(const ClutermBuffer *, int, int);
 void putcell(ClutermBuffer *, int, int, Cell);

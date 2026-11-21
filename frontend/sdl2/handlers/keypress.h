@@ -78,6 +78,6 @@ static inline ClutermMod get_mod(SDL_Keymod keymod)
     return mod;
 }
 
-void handle_keydown(const SDL_KeyboardEvent *, const Config *);
+void handle_keydown(const SDL_KeyboardEvent *);
 
 #endif

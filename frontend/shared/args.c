@@ -40,7 +40,7 @@ static inline Rgb color256(uint8_t n)
     return color;
 }
 
-char *const *args_parse(int argc, char *const *argv, Config *cfg)
+char *const *args_parse(int argc, char *const *argv, ClutermConfig *cfg)
 {
     cfg->title        = Title;
     cfg->rows         = Rows;

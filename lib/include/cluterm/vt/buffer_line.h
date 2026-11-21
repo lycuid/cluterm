@@ -32,6 +32,4 @@ typedef struct Line {
     LineState state;
 } *BufferLine;
 
-void line_free(BufferLine *);
-
 #endif

@@ -15,7 +15,7 @@
 
 #define dirty_cell(b, y, x) (b)->dirty[(y) * (b)->cols + (x)] = 1;
 
-void buffer_init(ClutermBuffer *b, int history, const Config *cfg)
+void buffer_init(ClutermBuffer *b, int history, const ClutermConfig *cfg)
 {
     b->rows          = cfg->rows;
     b->cols          = cfg->cols;
@@ -47,7 +47,8 @@ void buffer_init(ClutermBuffer *b, int history, const Config *cfg)
     clearscreen(b);
 }
 
-void buffer_resize(ClutermBuffer *b, const Config *cfg, int rows, int cols)
+void buffer_resize(ClutermBuffer *b, const ClutermConfig *cfg, int rows,
+                   int cols)
 {
     debug_1("buffer resized to %dx%d.\n", cols, rows);
     int cnt        = rows + b->history;
