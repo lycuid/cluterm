@@ -6,6 +6,7 @@
 #include <cluterm.h>
 #include <cluterm/debug.h>
 #include <fontconfig/fontconfig.h>
+#include <fontutil.h>
 #include <pty.h>
 #include <shared.h>
 #include <signal.h>
@@ -130,36 +131,6 @@ static inline void destroy_fonts(void)
             TTF_CloseFont(ctx.fonts[i]);
 }
 
-void load_font(FcConfig *config, Dpi *dpi, const char *family, int size,
-               const char *style, TTF_Font **font)
-{
-    FcPattern *pat =
-        FcPatternBuild(NULL,                                 //
-                       FC_FAMILY, FcTypeString, family,      // font family.
-                       FC_STYLE, FcTypeString, style,        // font style.
-                       FC_SIZE, FcTypeDouble, (double)size,  // font size.
-                       FC_DPI, FcTypeDouble, (double)dpi->h, // font dpi.
-                       NULL);
-
-    FcConfigSubstitute(config, pat, FcMatchPattern);
-    FcDefaultSubstitute(pat);
-
-    FcResult res;
-    FcPattern *font_pat = FcFontMatch(config, pat, &res);
-    FcPatternDestroy(pat);
-    if (font_pat) {
-        FcChar8 *font_file = NULL;
-        int font_size      = 11;
-        FcPatternGetInteger(font_pat, FC_SIZE, 0, &font_size);
-        if (FcPatternGetString(font_pat, FC_FILE, 0, &font_file) ==
-            FcResultMatch)
-            *font = TTF_OpenFontDPI((const char *)font_file, font_size, dpi->h,
-                                    dpi->v);
-        debug_1("font file: %s (%d).\n", font_file, font_size);
-    }
-    FcPatternDestroy(font_pat);
-}
-
 static inline void calculate_font_metrics(void)
 {
     TTF_SizeText(ctx.fonts[FontBold], "M", &ctx.f_width, NULL);
@@ -201,29 +172,44 @@ static inline ssize_t send(const char *buffer, size_t len)
     return pty_write(&pty, buffer, len);
 }
 
+static inline void load_fonts(void)
+{
+    FontUtil futil;
+    futil_config_create(&futil);
+
+    int size           = ctx.config->font_size;
+    const char *family = ctx.config->font_family;
+
+    Dpi dpi;
+    SDL_GetDisplayDPI(0, &dpi.d, &dpi.h, &dpi.v);
+
+    char *file = NULL;
+    if ((file = futil_filepath(&futil, &dpi, family, "Regular", &size))) {
+        ctx.fonts[FontRegular] = TTF_OpenFontDPI(file, size, dpi.h, dpi.v);
+        free(file), size = ctx.config->font_size;
+    }
+    if ((file = futil_filepath(&futil, &dpi, family, "Bold", &size))) {
+        ctx.fonts[FontBold] = TTF_OpenFontDPI(file, size, dpi.h, dpi.v);
+        free(file), size = ctx.config->font_size;
+    }
+    if ((file = futil_filepath(&futil, &dpi, family, "Italic", &size))) {
+        ctx.fonts[FontItalic] = TTF_OpenFontDPI(file, size, dpi.h, dpi.v);
+        free(file), size = ctx.config->font_size;
+    }
+    if ((file = futil_filepath(&futil, &dpi, family, "BoldItalic", &size))) {
+        ctx.fonts[FontBoldItalic] = TTF_OpenFontDPI(file, size, dpi.h, dpi.v);
+        free(file), size = ctx.config->font_size;
+    }
+
+    futil_config_destroy(&futil);
+}
+
 static inline void sdl_init(void)
 {
     tryn(SDL_Init(SDL_INIT_VIDEO));
     tryn(TTF_Init());
 
-    {
-        FcConfig *fconf = FcInitLoadConfigAndFonts();
-
-        int size         = ctx.config->font_size;
-        const char *face = ctx.config->font_family;
-
-        Dpi dpi;
-        SDL_GetDisplayDPI(0, &dpi.d, &dpi.h, &dpi.v);
-
-        load_font(fconf, &dpi, face, size, "Regular", &ctx.fonts[FontRegular]);
-        load_font(fconf, &dpi, face, size, "Bold", &ctx.fonts[FontBold]);
-        load_font(fconf, &dpi, face, size, "Italic", &ctx.fonts[FontItalic]);
-        load_font(fconf, &dpi, face, size, "BoldItalic",
-                  &ctx.fonts[FontBoldItalic]);
-
-        FcConfigDestroy(fconf);
-    }
-
+    load_fonts();
     calculate_font_metrics();
 
     SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");

@@ -1,5 +1,5 @@
-#ifndef __CLUTERM__PTY_H__
-#define __CLUTERM__PTY_H__
+#ifndef __SHARED__PTY_H__
+#define __SHARED__PTY_H__
 
 #include <sys/types.h>
 #include <unistd.h>
@@ -17,4 +17,4 @@ void pty_spawn(pty_t *, char *const *);
 void pty_resize(pty_t *, int, int);
 void pty_destroy(pty_t *);
 
-#endif
+#endif // __SHARED__PTY_H__

@@ -16,6 +16,7 @@ O_FILES:=$(O_DIR)/main.o                   \
          $(O_DIR)/glyph_cache/lru.o        \
          $(O_DIR)/handlers/keypress.o      \
          $(SHR)/$(O_DIR)/args.o            \
+         $(SHR)/$(O_DIR)/fontutil.o        \
          $(SHR)/$(O_DIR)/pty.o
 
 $(BIN): $(O_FILES) ; @mkdir -p $(@D)

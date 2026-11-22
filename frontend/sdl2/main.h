@@ -7,10 +7,6 @@
 #include <cluterm.h>
 #include <stdbool.h>
 
-typedef struct Dpi {
-    float d, h, v;
-} Dpi;
-
 typedef struct GFX_Context {
     SDL_Window *window;
     SDL_Renderer *renderer;

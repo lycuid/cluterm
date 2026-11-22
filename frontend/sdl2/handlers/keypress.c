@@ -1,7 +1,8 @@
 #include "keypress.h"
 #include "main.h"
+#include <fontutil.h>
 
-static int f_delta = 0;
+static int f_zoom = 0;
 
 static inline void clipboard_copy(void)
 {
@@ -47,8 +48,8 @@ void handle_keydown(const SDL_KeyboardEvent *key)
     case SDLK_0: // fallthrough
     case SDLK_KP_0:
         if (ctrl) {
-            if (f_delta != 0) {
-                f_delta = 0;
+            if (f_zoom != 0) {
+                f_zoom = 0;
                 goto resize_font;
             }
         }
@@ -56,14 +57,14 @@ void handle_keydown(const SDL_KeyboardEvent *key)
     case SDLK_EQUALS: // fallthrough
     case SDLK_KP_EQUALS:
         if (ctrl) {
-            f_delta++;
+            f_zoom++;
             goto resize_font;
         }
         break;
     case SDLK_MINUS: // fallthrough
     case SDLK_KP_MINUS:
         if (ctrl) {
-            f_delta = MAX(1 - gfx->config->font_size, f_delta - 1);
+            f_zoom = MAX(1 - gfx->config->font_size, f_zoom - 1);
             goto resize_font;
         }
         break;
@@ -72,7 +73,7 @@ void handle_keydown(const SDL_KeyboardEvent *key)
         SDL_GetDisplayDPI(0, &dpi.d, &dpi.h, &dpi.v);
         unsigned int hdpi = lroundf(dpi.h), vdpi = lroundf(dpi.v);
 
-        int size = gfx->config->font_size + f_delta;
+        int size = gfx->config->font_size + f_zoom;
         TTF_SetFontSizeDPI(gfx->fonts[FontRegular], size, hdpi, vdpi);
         TTF_SetFontSizeDPI(gfx->fonts[FontBold], size, hdpi, vdpi);
         TTF_SetFontSizeDPI(gfx->fonts[FontItalic], size, hdpi, vdpi);
