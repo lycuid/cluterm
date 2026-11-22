@@ -25,6 +25,7 @@
 enum FontType { FontRegular, FontBold, FontItalic, FontBoldItalic };
 
 typedef enum ClutermKeyCode {
+    CLUTERM_KEYCODE_UNKNOWN   = -1,
     CLUTERM_KEYCODE_BACKSPACE = 8,
     CLUTERM_KEYCODE_TAB       = 9,
     CLUTERM_KEYCODE_RETURN    = 10,

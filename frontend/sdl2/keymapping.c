@@ -1,10 +1,43 @@
-#ifndef __SDL2__HANDLERS__KEYPRESS_H__
-#define __SDL2__HANDLERS__KEYPRESS_H__
+#include "keymapping.h"
+#include <fontutil.h>
 
-#include <SDL2/SDL.h>
-#include <cluterm.h>
+static const SDL_Keymod                                //
+    ctrl_shift[] = {KMOD_CTRL, KMOD_SHIFT, KMOD_NONE}, //
+    ctrl[]       = {KMOD_CTRL, KMOD_NONE},             //
+    shift[]      = {KMOD_SHIFT, KMOD_NONE};
 
-static inline int get_keycode(SDL_KeyCode code)
+static const struct {
+    const SDL_Keymod *mods;
+    SDL_KeyCode code;
+    KeyBindingAction action;
+} bindings[] = {
+    {ctrl_shift, SDLK_c, ACTION_TEXT_COPY},
+    {ctrl_shift, SDLK_v, ACTION_TEXT_PASTE},
+    {shift, SDLK_INSERT, ACTION_TEXT_PASTE},
+    {ctrl, SDLK_0, ACTION_ZOOM_RESET},
+    {ctrl, SDLK_EQUALS, ACTION_ZOOM_IN},
+    {ctrl, SDLK_MINUS, ACTION_ZOOM_OUT},
+};
+
+static size_t bindings_len = sizeof(bindings) / sizeof(*bindings);
+
+KeyBindingAction get_keybinding_action(const char *input)
+{
+    SDL_Keymod mod = SDL_GetModState();
+    for (size_t i = 0; i < bindings_len; ++i) {
+        bool mods_satisfy = true;
+        for (size_t j = 0; bindings[i].mods[j] != KMOD_NONE; ++j)
+            mods_satisfy = mods_satisfy && IS_SET_ANY(bindings[i].mods[j], mod);
+
+        const char *code = SDL_GetKeyName(bindings[i].code);
+
+        if (mods_satisfy && strcmp(code, input) == 0)
+            return bindings[i].action;
+    }
+    return ACTION_NONE;
+}
+
+ClutermKeyCode get_mapped_keycode(SDL_KeyCode code)
 {
     switch (code) {
     case SDLK_BACKSPACE: return CLUTERM_KEYCODE_BACKSPACE;
@@ -62,11 +95,11 @@ static inline int get_keycode(SDL_KeyCode code)
     case SDLK_DELETE: return CLUTERM_KEYCODE_DELETE;
     case SDLK_PAGEUP: return CLUTERM_KEYCODE_PAGEUP;
     case SDLK_PAGEDOWN: return CLUTERM_KEYCODE_PAGEDOWN;
-    default: return -1;
+    default: return CLUTERM_KEYCODE_UNKNOWN;
     }
 }
 
-static inline ClutermMod get_mod(SDL_Keymod keymod)
+ClutermMod get_mapped_mod(SDL_Keymod keymod)
 {
     ClutermMod mod = 0;
     if (IS_SET_ANY(keymod, KMOD_CTRL))
@@ -77,7 +110,3 @@ static inline ClutermMod get_mod(SDL_Keymod keymod)
         SET(mod, CLUTERM_MOD_ALT);
     return mod;
 }
-
-void handle_keydown(const SDL_KeyboardEvent *);
-
-#endif

@@ -1,6 +1,7 @@
+#define _POSIX_C_SOURCE 200809l
 #include "main.h"
 #include "glyph_cache.h"
-#include "handlers/keypress.h"
+#include "keymapping.h"
 #include <SDL2/SDL.h>
 #include <args.h>
 #include <cluterm.h>
@@ -48,8 +49,8 @@ static inline void get_mouse_button(ClutermMouse *mouse,
                      : button->button == SDL_BUTTON_MIDDLE ? CLUTERM_MOUSE_MIDDLE
                      : button->button == SDL_BUTTON_RIGHT ? CLUTERM_MOUSE_RIGHT
                                                           : 0;
-    int y          = button->y - gfx->config->padding.top,
-        x          = button->x - gfx->config->padding.left;
+    int y          = button->y - ctx.config->padding.top,
+        x          = button->x - ctx.config->padding.left;
     mouse->y       = y;
     mouse->x       = x;
     mouse->gridy   = y / ctx.f_height;
@@ -61,8 +62,8 @@ static inline void get_mouse_wheel(ClutermMouse *mouse,
                                    const SDL_MouseWheelEvent *wheel)
 {
     memset(mouse, 0, sizeof(ClutermMouse));
-    int y          = wheel->mouseY - gfx->config->padding.top,
-        x          = wheel->mouseX - gfx->config->padding.left;
+    int y          = wheel->mouseY - ctx.config->padding.top,
+        x          = wheel->mouseX - ctx.config->padding.left;
     mouse->y       = y;
     mouse->x       = x;
     mouse->gridy   = y / ctx.f_height;
@@ -83,8 +84,8 @@ static inline void get_mouse_motion(ClutermMouse *mouse,
     if (IS_SET(motion->state, SDL_BUTTON_RMASK))
         SET(mouse->button, CLUTERM_MOUSE_RIGHT);
 
-    int y          = motion->y - gfx->config->padding.top,
-        x          = motion->x - gfx->config->padding.left;
+    int y          = motion->y - ctx.config->padding.top,
+        x          = motion->x - ctx.config->padding.left;
     mouse->y       = y;
     mouse->x       = x;
     mouse->gridy   = y / ctx.f_height;
@@ -117,7 +118,7 @@ static inline int tryn(int res)
     return res;
 }
 
-void gfx_request_render(bool fresh)
+void request_render(bool fresh)
 {
     if (fresh)
         atomic_store_explicit(&full_frame_render, 1, memory_order_relaxed);
@@ -143,11 +144,20 @@ static inline void resize(int rows, int cols)
     pty_resize(&pty, rows, cols);
     frame_resize(&ctx.frame, rows, cols);
     gcache_resize(rows, cols);
-    gfx_request_render(1);
+    request_render(1);
 }
 
-void gfx_rebuild(void)
+static inline void rebuild_gfx(void)
 {
+    Dpi dpi;
+    SDL_GetDisplayDPI(0, &dpi.d, &dpi.h, &dpi.v);
+    unsigned int hdpi = lroundf(dpi.h), vdpi = lroundf(dpi.v);
+
+    int size = ctx.config->font_size + ctx.f_zoom;
+    TTF_SetFontSizeDPI(ctx.fonts[FontRegular], size, hdpi, vdpi);
+    TTF_SetFontSizeDPI(ctx.fonts[FontBold], size, hdpi, vdpi);
+    TTF_SetFontSizeDPI(ctx.fonts[FontItalic], size, hdpi, vdpi);
+    TTF_SetFontSizeDPI(ctx.fonts[FontBoldItalic], size, hdpi, vdpi);
     calculate_font_metrics();
     gcache_destroy();
     gcache_init();
@@ -163,7 +173,7 @@ void gfx_rebuild(void)
 static inline void set_window_title(const char *title)
 {
     if (strlen(title))
-        SDL_SetWindowTitle(gfx->window, title);
+        SDL_SetWindowTitle(ctx.window, title);
 }
 
 static inline ssize_t send(const char *buffer, size_t len)
@@ -174,8 +184,8 @@ static inline ssize_t send(const char *buffer, size_t len)
 
 static inline void load_fonts(void)
 {
-    FontUtil futil;
-    futil_config_create(&futil);
+    FontUtil futil = {0};
+    futil_init(&futil);
 
     int size           = ctx.config->font_size;
     const char *family = ctx.config->font_family;
@@ -201,7 +211,7 @@ static inline void load_fonts(void)
         free(file), size = ctx.config->font_size;
     }
 
-    futil_config_destroy(&futil);
+    futil_destroy(&futil);
 }
 
 static inline void sdl_init(void)
@@ -263,12 +273,49 @@ int pty_reader(__attribute__((unused)) void *arg)
     while (is_running()) {
         if ((n = pty_read(&pty, stream, sizeof(stream))) > 0) {
             guard(vt_mutex) { cluterm_feed(term, stream, (size_t)n); }
-            gfx_request_render(0);
+            request_render(0);
         } else {
             nanosleep(&ts, &ts);
         }
     }
     return 0;
+}
+
+static inline void handle_keybindings(const SDL_KeyboardEvent *key)
+{
+    char *input = strdup(SDL_GetKeyName(key->keysym.sym));
+    switch (get_keybinding_action(input)) {
+    case ACTION_TEXT_PASTE: {
+        char *text = SDL_GetClipboardText();
+        if (text) {
+            guard(vt_mutex) { cluterm_paste(term, text); }
+            SDL_free(text);
+        }
+    } break;
+    case ACTION_TEXT_COPY: {
+        /* char *text = selection_get_text(); */
+        /* if (text) { */
+        /*     SDL_SetClipboardText(text); */
+        /*     free(text); */
+        /* } */
+        /* selection_clear(); */
+    } break;
+    case ACTION_ZOOM_RESET: {
+        if (ctx.f_zoom != 0) {
+            ctx.f_zoom = 0;
+            rebuild_gfx();
+        }
+    } break;
+    case ACTION_ZOOM_IN: {
+        ctx.f_zoom++;
+        rebuild_gfx();
+    } break;
+    case ACTION_ZOOM_OUT: {
+        ctx.f_zoom--;
+        rebuild_gfx();
+    } break;
+    case ACTION_NONE: break;
+    }
 }
 
 int main(int argc, char *const *argv)
@@ -312,7 +359,7 @@ int main(int argc, char *const *argv)
     for (SDL_Event e; is_running();) {
 
         if (frame_tick(&ctx.frame))
-            gfx_request_render(0);
+            request_render(0);
 
         if (resz.pending && since(&resz.last, FPS(2))) {
             resz.pending = 0;
@@ -326,7 +373,7 @@ int main(int argc, char *const *argv)
             case SDL_WINDOWEVENT: {
                 SDL_WindowEvent *win = &e.window;
                 switch (win->event) {
-                case SDL_WINDOWEVENT_EXPOSED: gfx_request_render(1); break;
+                case SDL_WINDOWEVENT_EXPOSED: request_render(1); break;
                 case SDL_WINDOWEVENT_CLOSE: quit(); break;
 
                 case SDL_WINDOWEVENT_SIZE_CHANGED: {
@@ -359,28 +406,29 @@ int main(int argc, char *const *argv)
 
             case SDL_TEXTINPUT: {
                 size_t len = strlen(e.text.text);
-                if (len > 0)
+                if (len && get_keybinding_action(e.text.text) == ACTION_NONE) {
                     guard(vt_mutex)
                     {
                         cluterm_textinput(term, e.text.text, len);
                     }
+                }
             } break;
 
             case SDL_KEYDOWN: {
-                int code  = get_keycode(e.key.keysym.sym);
-                bool done = false;
-                if (code != -1) {
+                ClutermKeyCode code = get_mapped_keycode(e.key.keysym.sym);
+                bool handled        = false;
+                if (code != CLUTERM_KEYCODE_UNKNOWN) {
                     guard(vt_mutex)
                     {
                         ClutermKey key = {
-                            .code = (ClutermKeyCode)code,
-                            .mod  = get_mod(e.key.keysym.mod),
+                            .code = code,
+                            .mod  = get_mapped_mod(e.key.keysym.mod),
                         };
-                        done = cluterm_keyinput(term, &key);
+                        handled = cluterm_keyinput(term, &key);
                     }
                 }
-                if (!done)
-                    handle_keydown(&e.key);
+                if (!handled)
+                    handle_keybindings(&e.key);
             } break;
 
             default: break;
@@ -412,7 +460,6 @@ int main(int argc, char *const *argv)
         TTF_Quit();
         SDL_StopTextInput();
         SDL_Quit();
-        FcFini();
         debug_1("SDL cleanup: Done!.\n");
     }
     return 0;

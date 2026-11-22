@@ -1,12 +1,14 @@
-#define _POSIX_C_SOURCE 200809L
+#define _POSIX_C_SOURCE 200809l
 #include "fontutil.h"
 #include <assert.h>
 #include <cluterm/debug.h>
 #include <string.h>
 
-void futil_config_create(FontUtil *futil)
+void futil_init(FontUtil *futil)
 {
     assert(futil != NULL);
+    if (futil->fc_config)
+        FcConfigDestroy(futil->fc_config);
     futil->fc_config = FcInitLoadConfigAndFonts();
 }
 
@@ -44,10 +46,9 @@ char *futil_filepath(const FontUtil *fconf, const Dpi *dpi, const char *family,
     return file;
 }
 
-void futil_config_destroy(FontUtil *futil)
+void futil_destroy(FontUtil *futil)
 {
-    if (futil && futil->fc_config) {
+    if (futil && futil->fc_config)
         FcConfigDestroy(futil->fc_config);
-        futil->fc_config = NULL;
-    }
+    FcFini();
 }

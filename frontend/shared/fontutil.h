@@ -11,9 +11,9 @@ typedef struct Dpi {
     float d, h, v;
 } Dpi;
 
-void futil_config_create(FontUtil *);
+void futil_init(FontUtil *);
 char *futil_filepath(const FontUtil *, const Dpi *, const char *, const char *,
                      int *);
-void futil_config_destroy(FontUtil *);
+void futil_destroy(FontUtil *);
 
 #endif // __SHARED__FONTUTIL_H__

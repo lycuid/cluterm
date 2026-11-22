@@ -37,6 +37,7 @@ bool keydown(Cluterm *term, const ClutermKey *key)
 #define shift    CLUTERM_MOD_SHIFT
 
     switch (key->code) {
+    case CLUTERM_KEYCODE_UNKNOWN: return false;
     case CLUTERM_KEYCODE_a: goto mod_put;
     case CLUTERM_KEYCODE_b: goto mod_put;
     case CLUTERM_KEYCODE_c: goto mod_put;

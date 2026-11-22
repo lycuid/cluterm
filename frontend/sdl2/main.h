@@ -12,15 +12,12 @@ typedef struct GFX_Context {
     SDL_Renderer *renderer;
     TTF_Font *fonts[4];
 
-    int f_width, f_height;
+    int f_width, f_height, f_zoom;
 
-    Frame frame;
     const ClutermConfig *config;
+    Frame frame;
 } GFX_Context;
 
 extern const GFX_Context *gfx;
-
-void gfx_rebuild(void);
-void gfx_request_render(bool);
 
 #endif
