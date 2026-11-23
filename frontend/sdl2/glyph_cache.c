@@ -22,6 +22,8 @@ typedef struct AtlasSlot {
     int y, x, w, h;
 } AtlasSlot;
 
+static AtlasSlot *stash = NULL;
+
 static int atlas_cell_width, atlas_cell_height;
 
 static inline uint64_t hash(Cell cell)
@@ -123,6 +125,10 @@ void gcache_destroy(void)
         SDL_DestroyTexture(atlas.texture);
         atlas.texture = NULL;
     }
+    if (stash) {
+        free(stash);
+        stash = NULL;
+    }
     while (non_ascii_cache[0].stale)
         free(lru_evict(&non_ascii_cache[0]));
     while (non_ascii_cache[1].stale)
@@ -153,15 +159,19 @@ static inline AtlasSlot *get_slot(Cell cell)
     if (!surface)
         return NULL;
 
-    slot    = calloc(1, sizeof(AtlasSlot));
+    slot = stash;
+    if (!slot)
+        slot = calloc(1, sizeof(AtlasSlot));
+    memset(slot, 0, sizeof(AtlasSlot));
+
     slot->w = surface->w, slot->h = surface->h;
 
     int c_index = slot->w > gfx->f_width;
     LRU *cache  = &non_ascii_cache[c_index];
 
-    AtlasSlot *stale = lru_put(cache, hash(cell), slot);
-    if (stale) { // eviction happened here, reuse the same coords.
-        slot->x = stale->x, slot->y = stale->y;
+    stash = lru_put(cache, hash(cell), slot);
+    if (stash) { // eviction happened here, reuse the same coords.
+        slot->x = stash->x, slot->y = stash->y;
     } else {
         size_t cache_size = CACHE_CAP / (c_index + 1) - cache->capacity;
         int cols          = ATLAS_COLS / (c_index + 1);
@@ -172,7 +182,6 @@ static inline AtlasSlot *get_slot(Cell cell)
                    c_index) + // offset for non ascii within f_width.
                   (atlas_cell_height * (cache_size / cols));
     }
-    free(stale);
 
     int ascent = TTF_FontAscent(gfx->fonts[f_index]);
     int min_x, max_y;

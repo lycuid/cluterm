@@ -14,7 +14,7 @@ struct Bucket {
 
 static inline Node *ht_get(HashTable table, Key key)
 {
-    Bucket *bucket = table[key % MAP_MAX_SIZE];
+    Bucket *bucket = table[key % HT_MAX_SIZE];
     for (; bucket; bucket = bucket->next)
         if (bucket->key == key)
             break;
@@ -24,21 +24,20 @@ static inline Node *ht_get(HashTable table, Key key)
 // @NOTE: Assuming key doesn't exist (for updating simple update the node *).
 static inline void ht_set(HashTable table, Key key, Node *node)
 {
-    Bucket **head  = &table[key % MAP_MAX_SIZE],
-           *bucket = malloc(sizeof(Bucket));
+    Bucket **head = &table[key % HT_MAX_SIZE], *bucket = malloc(sizeof(Bucket));
     bucket->key = key, bucket->node = node, bucket->next = *head,
     *head = bucket;
 }
 
 static inline void ht_remove(HashTable table, Key key)
 {
-    Bucket *current = table[key % MAP_MAX_SIZE], *previous = NULL;
+    Bucket *current = table[key % HT_MAX_SIZE], *previous = NULL;
     for (; current; previous = current, current = current->next) {
         if (current->key == key) {
             if (previous)
                 previous->next = current->next;
             else
-                table[key % MAP_MAX_SIZE] = current->next;
+                table[key % HT_MAX_SIZE] = current->next;
             free(current);
             return;
         }

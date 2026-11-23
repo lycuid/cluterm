@@ -1,6 +1,7 @@
 #include "pty.h"
 #include <cluterm/debug.h>
 #include <err.h>
+#include <pwd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/fcntl.h>
@@ -24,6 +25,16 @@ void pty_open(pty_t *pty)
     fcntl(pty->ptmx, F_SETFL, fcntl(pty->ptmx, F_GETFL) | O_NONBLOCK);
 }
 
+static inline char **resolve_shell(char **shell)
+{
+    *shell = getenv("SHELL");
+    if (!*shell) {
+        struct passwd *pw = getpwuid(getuid());
+        *shell            = strlen(pw->pw_shell) > 0 ? pw->pw_shell : "/bin/sh";
+    }
+    return shell;
+}
+
 void pty_spawn(pty_t *pty, char *const *cmd)
 {
     const char *pts_path = ptsname(pty->ptmx);
@@ -31,9 +42,8 @@ void pty_spawn(pty_t *pty, char *const *cmd)
     debug_1("pts_path: '%s'.\n", pts_path);
 
     TRY((pty->shell = fork()), "fork()");
-    if (pty->shell) {
+    if (pty->shell)
         return;
-    }
 
     int pts;
     TRY((pts = open(pts_path, O_RDWR, 0)), "pts open");
@@ -51,6 +61,10 @@ void pty_spawn(pty_t *pty, char *const *cmd)
     TRY(dup2(slave, STDOUT_FILENO), "dup2(stdout)");
     TRY(dup2(slave, STDERR_FILENO), "dup2(stderr)");
     setenv("TERM", "xterm-256color", 1);
+
+    char *shell[2] = {0};
+    if (!cmd || !*cmd)
+        cmd = resolve_shell(shell);
     TRY(execvp(cmd[0], cmd), "execvp()");
 }
 

@@ -5,14 +5,14 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define MAP_MAX_SIZE (1 << 6)
+#define HT_MAX_SIZE (1 << 12)
 
 typedef uint64_t Key;
 typedef void *Value;
 
 typedef struct Node Node;
 typedef struct Bucket Bucket;
-typedef Bucket *HashTable[MAP_MAX_SIZE];
+typedef Bucket(*HashTable[HT_MAX_SIZE]);
 
 typedef struct LRU {
     size_t capacity;

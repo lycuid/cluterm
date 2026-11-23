@@ -316,6 +316,7 @@ static inline void handle_keybindings(const SDL_KeyboardEvent *key)
     } break;
     case ACTION_NONE: break;
     }
+    free(input);
 }
 
 int main(int argc, char *const *argv)
@@ -338,13 +339,6 @@ int main(int argc, char *const *argv)
     cluterm_set_actions(term, actions);
 
     sdl_init();
-
-    char *shell[2] = {0};
-    if (!cmd || !*cmd) {
-        if (!(*shell = getenv("SHELL")))
-            *shell = "/bin/sh";
-        cmd = shell;
-    }
     pty_spawn(&pty, cmd);
 
     struct {
