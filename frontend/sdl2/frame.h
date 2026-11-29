@@ -8,7 +8,7 @@
 
 typedef struct FrameCanvas {
     SDL_Texture *texture;
-    size_t w, h, dispw, disph;
+    size_t width, height;
 } FrameCanvas;
 
 typedef struct Frame {

@@ -252,15 +252,11 @@ static inline void render(void)
 
     SDL_SetRenderDrawColor(ctx.renderer, UNPACK(snap->theme.bg), 0);
     SDL_RenderClear(ctx.renderer);
-    SDL_RenderCopy(ctx.renderer, ctx.frame.canvas.texture,
-                   &(SDL_Rect){.x = 0,
-                               .y = 0,
-                               .w = ctx.frame.canvas.dispw,
-                               .h = ctx.frame.canvas.disph},
+    SDL_RenderCopy(ctx.renderer, ctx.frame.canvas.texture, NULL,
                    &(SDL_Rect){.x = ctx.config->padding.left,
                                .y = ctx.config->padding.top,
-                               .w = ctx.frame.canvas.dispw,
-                               .h = ctx.frame.canvas.disph});
+                               .w = ctx.frame.canvas.width,
+                               .h = ctx.frame.canvas.height});
     SDL_RenderPresent(ctx.renderer);
 }
 

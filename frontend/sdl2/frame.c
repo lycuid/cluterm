@@ -15,16 +15,15 @@ static struct {
 
 static inline void canvas_resize(FrameCanvas *canvas, size_t w, size_t h)
 {
-    canvas->dispw = w, canvas->disph = h;
-    if (canvas->dispw <= canvas->w && canvas->disph <= canvas->h)
+    if (w == canvas->width && h == canvas->height)
         return;
 
-    canvas->w = canvas->dispw, canvas->h = canvas->disph;
+    canvas->width = w, canvas->height = h;
     if (canvas->texture)
         SDL_DestroyTexture(canvas->texture);
     canvas->texture = SDL_CreateTexture(gfx->renderer, SDL_PIXELFORMAT_RGBA8888,
-                                        SDL_TEXTUREACCESS_TARGET, canvas->dispw,
-                                        canvas->disph);
+                                        SDL_TEXTUREACCESS_TARGET, canvas->width,
+                                        canvas->height);
     if (!canvas->texture)
         die(1, "%s\n", SDL_GetError());
 }
