@@ -6,7 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define line_at(b, y) ((b)->lines[(viewport_row(b, 0) + (y)) % line_cnt(b)])
+// translates the viewport row index to the actual buffer line index.
+static inline int physical_row(const ClutermBuffer *b, int y)
+{
+    y = CLAMP(y, 0, b->rows - 1);
+    return MAX(0, b->last_row - b->rows - b->scroll_offset + y) % line_cnt(b);
+}
+
+#define physical_line(b, y)                                                    \
+    ((b)->lines[(physical_row(b, 0) + (y)) % line_cnt(b)])
 
 // making sure b->last_row => [line_cnt, 2*line_cnt), once it exceeds line_cnt.
 #define adjust(b)                                                              \
@@ -56,7 +64,7 @@ void buffer_resize(ClutermBuffer *b, const ClutermConfig *cfg, int rows,
     for (int y = 0; y < cnt; ++y)
         ll[y] = line_new(cols);
     for (int y = 0; y < MIN(cnt, line_cnt(b)); ++y)
-        line_copy(ll[y], line_at(b, y), MIN(cols, b->cols));
+        line_copy(ll[y], physical_line(b, y), MIN(cols, b->cols));
     for (int y = 0; y < line_cnt(b); ++y)
         line_free(&b->lines[y]);
     free(b->lines);
@@ -103,12 +111,12 @@ void buffer_destroy(ClutermBuffer *b)
 
 Cell getcell(const ClutermBuffer *b, int y, int x)
 {
-    return line_at(b, y)->cells[x];
+    return physical_line(b, y)->cells[x];
 }
 
 void putcell(ClutermBuffer *b, int y, int x, Cell c)
 {
-    line_at(b, y)->cells[x] = c;
+    physical_line(b, y)->cells[x] = c;
     dirty_cell(b, y, x);
 }
 
@@ -155,7 +163,7 @@ void scrollup_rel(ClutermBuffer *b, int lines, int origin)
     lines = MIN(lines, region->end - MAX(region->start, origin) + 1);
 
     for (int y = origin + lines; y <= region->end; ++y)
-        SWAP(line_at(b, y), line_at(b, y - lines));
+        SWAP(physical_line(b, y), physical_line(b, y - lines));
     clearbox(b, region->end - lines + 1, 0, region->end, b->cols - 1);
 
     dirty_lines(b, origin, region->end - origin + 1);
@@ -170,7 +178,7 @@ void scrolldown_rel(ClutermBuffer *b, int lines, int origin)
     lines = MIN(lines, region->end - MAX(region->start, origin) + 1);
 
     for (int y = region->end - lines; y >= origin; --y)
-        SWAP(line_at(b, y), line_at(b, y + lines));
+        SWAP(physical_line(b, y), physical_line(b, y + lines));
     clearbox(b, origin, 0, origin + lines - 1, b->cols - 1);
 
     dirty_lines(b, origin, region->end - origin + 1);
@@ -200,7 +208,7 @@ void move_cursor(ClutermBuffer *b, int dy, int dx)
 static inline void insert_delete_chars(ClutermBuffer *b, int count, bool insert)
 {
     dirty_line(b, b->cursor.y);
-    Cell *xptr = line_at(b, b->cursor.y)->cells + b->cursor.x;
+    Cell *xptr = physical_line(b, b->cursor.y)->cells + b->cursor.x;
     int dx     = MIN(b->cols - b->cursor.x, count),
         shift  = b->cols - b->cursor.x - dx;
 
@@ -260,7 +268,7 @@ static inline Cell translate(Cell cell, Charset charset)
 void insert_cell(ClutermBuffer *b, Cell cell)
 {
     if (b->cursor.x == b->cols) {
-        SET(line_at(b, b->cursor.y)->state, LINE_WRAPPED);
+        SET(physical_line(b, b->cursor.y)->state, LINE_WRAPPED);
         if (b->cursor.y == b->rows - 1)
             scrollup(b, 1);
         move_cursor_to(b, b->cursor.y + 1, 0);

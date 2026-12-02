@@ -19,19 +19,16 @@ static const struct {
     {ctrl, SDLK_MINUS, ACTION_ZOOM_OUT},
 };
 
-static size_t bindings_len = sizeof(bindings) / sizeof(*bindings);
-
-KeyBindingAction get_keybinding_action(const char *input)
+KeyBindingAction get_keybinding_action(SDL_KeyCode code, SDL_Keymod mod)
 {
-    SDL_Keymod mod = SDL_GetModState();
+    static size_t bindings_len = sizeof(bindings) / sizeof(*bindings);
+
     for (size_t i = 0; i < bindings_len; ++i) {
         bool mods_satisfy = true;
         for (size_t j = 0; bindings[i].mods[j] != KMOD_NONE; ++j)
             mods_satisfy = mods_satisfy && IS_SET_ANY(bindings[i].mods[j], mod);
 
-        const char *code = SDL_GetKeyName(bindings[i].code);
-
-        if (mods_satisfy && strcmp(code, input) == 0)
+        if (mods_satisfy && bindings[i].code == code)
             return bindings[i].action;
     }
     return ACTION_NONE;

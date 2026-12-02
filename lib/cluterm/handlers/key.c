@@ -4,9 +4,9 @@
 
 ssize_t send_arrow(Cluterm *term, char final, ClutermMod mod)
 {
-    bool ctrl  = IS_SET_ANY(mod, CLUTERM_MOD_CTRL),
-         shift = IS_SET_ANY(mod, CLUTERM_MOD_SHIFT),
-         alt   = IS_SET_ANY(mod, CLUTERM_MOD_ALT);
+    bool ctrl  = IS_SET(mod, CLUTERM_MOD_CTRL),
+         shift = IS_SET(mod, CLUTERM_MOD_SHIFT),
+         alt   = IS_SET(mod, CLUTERM_MOD_ALT);
 
     if (ctrl && shift && alt)
         return cluterm_send(term, (char[]){27, '[', '1', ';', '8', final}, 6);
@@ -31,10 +31,10 @@ ssize_t send_arrow(Cluterm *term, char final, ClutermMod mod)
 
 bool keydown(Cluterm *term, const ClutermKey *key)
 {
-#define is(mask) (key->mod == (mask))
-#define ctrl     CLUTERM_MOD_CTRL
-#define alt      CLUTERM_MOD_ALT
-#define shift    CLUTERM_MOD_SHIFT
+#define is(mask)  (key->mod == (mask))
+#define has(mask) IS_SET_ANY(key->mod, mask)
+#define ctrl      CLUTERM_MOD_CTRL
+#define alt       CLUTERM_MOD_ALT
 
     switch (key->code) {
     case CLUTERM_KEYCODE_UNKNOWN: return false;
@@ -65,10 +65,11 @@ bool keydown(Cluterm *term, const ClutermKey *key)
     case CLUTERM_KEYCODE_y: goto mod_put;
     case CLUTERM_KEYCODE_z: {
     mod_put:
-        if (is(ctrl)) {
-            cluterm_send(term, (char[]){key->code - 'a' + 1}, 1);
-        } else if (is(alt)) {
-            cluterm_send(term, (char[]){'\x1b', key->code}, 2);
+        if (key->mod > 0) {
+            if (has(alt))
+                cluterm_send(term, "\x1b", 1);
+            if (has(ctrl))
+                cluterm_send(term, (char[]){key->code - 'a' + 1}, 1);
         } else {
             return false;
         }
@@ -76,52 +77,50 @@ bool keydown(Cluterm *term, const ClutermKey *key)
 
         // clang-format off
     case CLUTERM_KEYCODE_LBRACKET: {
-        if      (is(alt | ctrl))  cluterm_send(term, "\x1b\x1b[",  3);
-        else if (is(alt))         cluterm_send(term, "\x1b[",      2);
-        else if (is(ctrl))        cluterm_send(term, "\x1b",       1);
+        if      (is(alt | ctrl))    cluterm_send(term, "\x1b\x1b[", 3);
+        else if (is(alt))           cluterm_send(term, "\x1b[",     2);
+        else if (is(ctrl))          cluterm_send(term, "\x1b",      1);
         else return false;
     } break;
     case CLUTERM_KEYCODE_RBRACKET: {
-        if      (is(alt | ctrl))  cluterm_send(term, "\x1b\x1b]",  3);
-        else if (is(alt))         cluterm_send(term, "\x1b]",      2);
-        else if (is(ctrl))        cluterm_send(term, "\x1d",       1);
+        if      (is(alt | ctrl))    cluterm_send(term, "\x1b\x1b]", 3);
+        else if (is(alt))           cluterm_send(term, "\x1b]",     2);
+        else if (is(ctrl))          cluterm_send(term, "\x1d",      1);
         else return false;
     } break;
-    case CLUTERM_KEYCODE_F1:  cluterm_send(term, "\x1bOP",    3); break;
-    case CLUTERM_KEYCODE_F2:  cluterm_send(term, "\x1bOQ",    3); break;
-    case CLUTERM_KEYCODE_F3:  cluterm_send(term, "\x1bOR",    3); break;
-    case CLUTERM_KEYCODE_F4:  cluterm_send(term, "\x1bOS",    3); break;
-    case CLUTERM_KEYCODE_F5:  cluterm_send(term, "\x1b[15~",  5); break;
-    case CLUTERM_KEYCODE_F6:  cluterm_send(term, "\x1b[17~",  5); break;
-    case CLUTERM_KEYCODE_F7:  cluterm_send(term, "\x1b[18~",  5); break;
-    case CLUTERM_KEYCODE_F8:  cluterm_send(term, "\x1b[19~",  5); break;
-    case CLUTERM_KEYCODE_F9:  cluterm_send(term, "\x1b[20~",  5); break;
-    case CLUTERM_KEYCODE_F10: cluterm_send(term, "\x1b[21~",  5); break;
-    case CLUTERM_KEYCODE_F11: cluterm_send(term, "\x1b[23~",  5); break;
-    case CLUTERM_KEYCODE_F12: cluterm_send(term, "\x1b[24~",  5); break;
+    case CLUTERM_KEYCODE_F1:        cluterm_send(term, "\x1bOP",    3); break;
+    case CLUTERM_KEYCODE_F2:        cluterm_send(term, "\x1bOQ",    3); break;
+    case CLUTERM_KEYCODE_F3:        cluterm_send(term, "\x1bOR",    3); break;
+    case CLUTERM_KEYCODE_F4:        cluterm_send(term, "\x1bOS",    3); break;
+    case CLUTERM_KEYCODE_F5:        cluterm_send(term, "\x1b[15~",  5); break;
+    case CLUTERM_KEYCODE_F6:        cluterm_send(term, "\x1b[17~",  5); break;
+    case CLUTERM_KEYCODE_F7:        cluterm_send(term, "\x1b[18~",  5); break;
+    case CLUTERM_KEYCODE_F8:        cluterm_send(term, "\x1b[19~",  5); break;
+    case CLUTERM_KEYCODE_F9:        cluterm_send(term, "\x1b[20~",  5); break;
+    case CLUTERM_KEYCODE_F10:       cluterm_send(term, "\x1b[21~",  5); break;
+    case CLUTERM_KEYCODE_F11:       cluterm_send(term, "\x1b[23~",  5); break;
+    case CLUTERM_KEYCODE_F12:       cluterm_send(term, "\x1b[24~",  5); break;
+    case CLUTERM_KEYCODE_RETURN:    cluterm_send(term, "\r",        1); break;
+    case CLUTERM_KEYCODE_TAB:       cluterm_send(term, "\t",        1); break;
+    case CLUTERM_KEYCODE_BACKSPACE: cluterm_send(term, "\x7f",      1); break;
+    case CLUTERM_KEYCODE_ESCAPE:    cluterm_send(term, "\x1b",      1); break;
+    case CLUTERM_KEYCODE_HOME:      cluterm_send(term, "\x1b[H",    3); break;
+    case CLUTERM_KEYCODE_END:       cluterm_send(term, "\x1b[F",    3); break;
+    case CLUTERM_KEYCODE_INSERT:    cluterm_send(term, "\x1b[2~",   4); break;
+    case CLUTERM_KEYCODE_DELETE:    cluterm_send(term, "\x1b[3~",   4); break;
+    case CLUTERM_KEYCODE_PAGEUP:    cluterm_send(term, "\x1b[5~",   4); break;
+    case CLUTERM_KEYCODE_PAGEDOWN:  cluterm_send(term, "\x1b[6~",   4); break;
 
-    case CLUTERM_KEYCODE_RETURN:    cluterm_send(term, "\r",   1);   break;
-    case CLUTERM_KEYCODE_TAB:       cluterm_send(term, "\t",   1);   break;
-    case CLUTERM_KEYCODE_BACKSPACE: cluterm_send(term, "\x7f", 1);   break;
-    case CLUTERM_KEYCODE_ESCAPE:    cluterm_send(term, "\x1b", 1);   break;
-
-    case CLUTERM_KEYCODE_UP:        send_arrow_up(term, key->mod);    break;
-    case CLUTERM_KEYCODE_DOWN:      send_arrow_down(term, key->mod);  break;
-    case CLUTERM_KEYCODE_RIGHT:     send_arrow_right(term, key->mod); break;
-    case CLUTERM_KEYCODE_LEFT:      send_arrow_left(term, key->mod);  break;
-
-    case CLUTERM_KEYCODE_HOME:      cluterm_send(term, "\x1b[H", 3);  break;
-    case CLUTERM_KEYCODE_END:       cluterm_send(term, "\x1b[F", 3);  break;
-    case CLUTERM_KEYCODE_INSERT:    cluterm_send(term, "\x1b[2~", 4); break;
-    case CLUTERM_KEYCODE_DELETE:    cluterm_send(term, "\x1b[3~", 4); break;
-    case CLUTERM_KEYCODE_PAGEUP:    cluterm_send(term, "\x1b[5~", 4); break;
-    case CLUTERM_KEYCODE_PAGEDOWN:  cluterm_send(term, "\x1b[6~", 4); break;
+    case CLUTERM_KEYCODE_UP:        send_arrow_up(term, key->mod);      break;
+    case CLUTERM_KEYCODE_DOWN:      send_arrow_down(term, key->mod);    break;
+    case CLUTERM_KEYCODE_RIGHT:     send_arrow_right(term, key->mod);   break;
+    case CLUTERM_KEYCODE_LEFT:      send_arrow_left(term, key->mod);    break;
         // clang-format on
     }
     return true;
 
-#undef shift
 #undef alt
 #undef ctrl
+#undef has
 #undef is
 }

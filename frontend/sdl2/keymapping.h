@@ -13,7 +13,7 @@ typedef enum KeyBindingAction {
     ACTION_ZOOM_OUT,
 } KeyBindingAction;
 
-KeyBindingAction get_keybinding_action(const char *);
+KeyBindingAction get_keybinding_action(SDL_KeyCode, SDL_Keymod);
 ClutermKeyCode get_mapped_keycode(SDL_KeyCode);
 ClutermMod get_mapped_mod(SDL_Keymod);
 

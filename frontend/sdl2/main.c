@@ -222,8 +222,6 @@ static inline void sdl_init(void)
     load_fonts();
     calculate_font_metrics();
 
-    SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR, "0");
-
     ctx.window = tryp(SDL_CreateWindow(
         ctx.config->title, 0, 0,
         ctx.f_width * ctx.config->cols + ctx.config->padding.left +
@@ -277,10 +275,10 @@ int pty_reader(__attribute__((unused)) void *arg)
     return 0;
 }
 
-static inline void handle_keybindings(const SDL_KeyboardEvent *key)
+static inline bool handle_keybinding(const SDL_KeyboardEvent *key)
 {
-    char *input = strdup(SDL_GetKeyName(key->keysym.sym));
-    switch (get_keybinding_action(input)) {
+    bool handled = true;
+    switch (get_keybinding_action(key->keysym.sym, key->keysym.mod)) {
     case ACTION_TEXT_PASTE: {
         char *text = SDL_GetClipboardText();
         if (text) {
@@ -289,12 +287,12 @@ static inline void handle_keybindings(const SDL_KeyboardEvent *key)
         }
     } break;
     case ACTION_TEXT_COPY: {
-        /* char *text = selection_get_text(); */
-        /* if (text) { */
-        /*     SDL_SetClipboardText(text); */
-        /*     free(text); */
-        /* } */
-        /* selection_clear(); */
+        // char *text = selection_get_text();
+        // if (text) {
+        //     SDL_SetClipboardText(text);
+        //     free(text);
+        // }
+        // selection_clear();
     } break;
     case ACTION_ZOOM_RESET: {
         if (ctx.f_zoom != 0) {
@@ -310,9 +308,9 @@ static inline void handle_keybindings(const SDL_KeyboardEvent *key)
         ctx.f_zoom--;
         rebuild_gfx();
     } break;
-    case ACTION_NONE: break;
+    case ACTION_NONE: handled = false; break;
     }
-    free(input);
+    return handled;
 }
 
 int main(int argc, char *const *argv)
@@ -383,42 +381,39 @@ int main(int argc, char *const *argv)
             case SDL_MOUSEBUTTONDOWN:
             case SDL_MOUSEBUTTONUP: {
                 get_mouse_button(&mouse, &e.button);
-                guard(vt_mutex) { cluterm_mouse_button(term, &mouse); }
+                guard(vt_mutex) { (void)cluterm_mouse_button(term, &mouse); }
             } break;
             case SDL_MOUSEWHEEL: {
                 get_mouse_wheel(&mouse, &e.wheel);
-                guard(vt_mutex) { cluterm_mouse_wheel(term, &mouse); }
+                guard(vt_mutex) { (void)cluterm_mouse_wheel(term, &mouse); }
             } break;
             case SDL_MOUSEMOTION: {
                 get_mouse_motion(&mouse, &e.motion);
-                guard(vt_mutex) { cluterm_mouse_motion(term, &mouse); }
+                guard(vt_mutex) { (void)cluterm_mouse_motion(term, &mouse); }
             } break;
 
             case SDL_TEXTINPUT: {
-                size_t len = strlen(e.text.text);
-                if (len && get_keybinding_action(e.text.text) == ACTION_NONE) {
-                    guard(vt_mutex)
-                    {
-                        cluterm_textinput(term, e.text.text, len);
-                    }
-                }
+                const char *text = e.text.text;
+                size_t len       = strlen(text);
+                if (!len)
+                    break;
+                if (get_keybinding_action(SDL_GetKeyFromName(text),
+                                          SDL_GetModState()) != ACTION_NONE)
+                    break;
+                guard(vt_mutex) { (void)cluterm_textinput(term, text, len); }
             } break;
 
             case SDL_KEYDOWN: {
-                ClutermKeyCode code = get_mapped_keycode(e.key.keysym.sym);
-                bool handled        = false;
-                if (code != CLUTERM_KEYCODE_UNKNOWN) {
-                    guard(vt_mutex)
-                    {
+                if (!handle_keybinding(&e.key)) {
+                    ClutermKeyCode code = get_mapped_keycode(e.key.keysym.sym);
+                    if (code != CLUTERM_KEYCODE_UNKNOWN) {
                         ClutermKey key = {
                             .code = code,
                             .mod  = get_mapped_mod(e.key.keysym.mod),
                         };
-                        handled = cluterm_keyinput(term, &key);
+                        guard(vt_mutex) { (void)cluterm_keyinput(term, &key); }
                     }
                 }
-                if (!handled)
-                    handle_keybindings(&e.key);
             } break;
 
             default: break;
