@@ -28,6 +28,5 @@ $(O_DIR)/%.o: $(I_DIR)/%.c $(I_DIR)/%.h ; @mkdir -p $(@D)
 $(SHR)/%: ;
 	$(MAKE) -C $(SHR) $*
 
-.PHONY: clean compile_flags
+.PHONY: clean
 clean: ; rm -rf $(BUILD)
-compile_flags: ; @echo $(CFLAGS) | tr ' ' '\n' > compile_flags.txt
