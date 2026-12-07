@@ -168,10 +168,7 @@ void frame_canvas_update(Frame *frame, bool fresh)
                 continue;
             }
 
-            Cell cell = snap->lines[y]->cells[x];
-            if (IS_SET(cell.attrs.state, CELL_SELECTION))
-                cell.attrs.fg = ColorBg(), cell.attrs.bg = ColorFg();
-
+            Cell cell = clutil_getcell(snap, y, x);
             if (!cell_belongs_in_batch(&cell, &snap->theme))
                 batch_flush(snap->lines[y]);
             batch_add(&cell, &snap->theme, x);

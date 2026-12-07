@@ -11,11 +11,7 @@
 #define debug_var __attribute__((unused))
 
 #if defined(DEBUG_LVL) && DEBUG_LVL >= 0
-#define debug(...)                                                             \
-    do {                                                                       \
-        fprintf(DEBUG_SINK, __VA_ARGS__);                                      \
-        fflush(DEBUG_SINK);                                                    \
-    } while (0)
+#define debug(...) fprintf(DEBUG_SINK, __VA_ARGS__);
 
 #define debug_0(...)                                                           \
     do {                                                                       \

@@ -1,4 +1,4 @@
-#include "args.h"
+#include "cliargs.h"
 #include "../../default_config.h"
 #include "shared.h"
 #include <cluterm/colors.h>
@@ -40,7 +40,7 @@ static inline Rgb color256(uint8_t n)
     return color;
 }
 
-char *const *args_parse(int argc, char *const *argv, ClutermConfig *cfg)
+char *const *cliargs_parse(int argc, char *const *argv, ClutermConfig *cfg)
 {
     cfg->title        = Title;
     cfg->rows         = Rows;

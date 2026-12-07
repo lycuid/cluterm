@@ -33,11 +33,11 @@ typedef enum FSM_Action {
 } FSM_Action;
 
 typedef uint8_t FSM_Effect;
-#define fsm_state(effect)  (((effect) >> 4) & 0xf)
-#define fsm_action(effect) ((effect) & 0xf)
-
 #define mkeffect(state, action)                                                \
     ((uint8_t)(((uint8_t)(state) << 4) | (uint8_t)(action)))
+
+#define fsm_state(effect)  (((effect) >> 4) & 0xf)
+#define fsm_action(effect) ((effect) & 0xf)
 
 static const FSM_Effect default_transition[] = {
     [STATE_GROUND]          = mkeffect(STATE_UTF8_DECODE, FSM_REPLAY),

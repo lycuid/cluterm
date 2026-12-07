@@ -17,7 +17,13 @@ static inline int with_mods(int button, ClutermMod mod)
 static inline void report_sgrpixel(Cluterm *term, int cb, int x, int y,
                                    bool pressed)
 {
-    char seq[32] = {0}, final = pressed ? 'M' : 'm';
+    // hovering state (no button pressed).
+    bool hovering = IS_SET(cb, 3) && IS_SET(cb, 32);
+
+    char //
+        seq[32] = {0},
+        // reporting 'm' strictly for release, else report with 'M'.
+        final = hovering || pressed ? 'M' : 'm';
 
     sprintf(seq, "\x1b[<%d;%d;%d%c", cb, x, y, final);
     cluterm_send(term, seq, strlen(seq));
@@ -186,9 +192,6 @@ static inline bool mouse_motion_report(Cluterm *term, const ClutermMouse *mouse)
     if (!IS_SET_ANY(term->mouse_report.event, EVENT_DRAG | EVENT_ALL))
         return false;
 
-    if (!mouse->pressed)
-        return false;
-
     int button = 0;
     if (IS_SET(mouse->button, CLUTERM_MOUSE_LEFT))
         button = 32;
@@ -200,7 +203,7 @@ static inline bool mouse_motion_report(Cluterm *term, const ClutermMouse *mouse)
     if (button == 0) {
         if (!IS_SET(term->mouse_report.event, EVENT_ALL))
             return true;
-        SET(button, 3);
+        button = 35;
     }
 
     report(term, with_mods(button, mouse->mod), mouse);

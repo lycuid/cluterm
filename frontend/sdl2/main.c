@@ -3,7 +3,7 @@
 #include "glyph_cache.h"
 #include "keymapping.h"
 #include <SDL2/SDL.h>
-#include <args.h>
+#include <cliargs.h>
 #include <cluterm.h>
 #include <cluterm/debug.h>
 #include <fontconfig/fontconfig.h>
@@ -43,7 +43,6 @@ static atomic_bool         //
 static inline void get_mouse_button(ClutermMouse *mouse,
                                     const SDL_MouseButtonEvent *button)
 {
-
     memset(mouse, 0, sizeof(ClutermMouse));
     mouse->button  = button->button == SDL_BUTTON_LEFT ? CLUTERM_MOUSE_LEFT
                      : button->button == SDL_BUTTON_MIDDLE ? CLUTERM_MOUSE_MIDDLE
@@ -56,6 +55,7 @@ static inline void get_mouse_button(ClutermMouse *mouse,
     mouse->gridy   = y / ctx.f_height;
     mouse->gridx   = x / ctx.f_width;
     mouse->pressed = button->state == SDL_PRESSED;
+    mouse->mod     = get_mapped_mod(SDL_GetModState());
 }
 
 static inline void get_mouse_wheel(ClutermMouse *mouse,
@@ -71,6 +71,7 @@ static inline void get_mouse_wheel(ClutermMouse *mouse,
     mouse->wheely  = wheel->y;
     mouse->wheelx  = wheel->x;
     mouse->pressed = true;
+    mouse->mod     = get_mapped_mod(SDL_GetModState());
 }
 
 static inline void get_mouse_motion(ClutermMouse *mouse,
@@ -91,6 +92,7 @@ static inline void get_mouse_motion(ClutermMouse *mouse,
     mouse->gridy   = y / ctx.f_height;
     mouse->gridx   = x / ctx.f_width;
     mouse->pressed = mouse->button > 0;
+    mouse->mod     = get_mapped_mod(SDL_GetModState());
 }
 
 void signal_child(__attribute__((unused)) int _)
@@ -319,7 +321,7 @@ int main(int argc, char *const *argv)
     signal(SIGTERM, signal_quit);
 
     ClutermConfig cfg = {0};
-    char *const *cmd  = args_parse(argc, argv, &cfg);
+    char *const *cmd  = cliargs_parse(argc, argv, &cfg);
 
     ctx.config = &cfg;
     ctx.frame  = (Frame){0};

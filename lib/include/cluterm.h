@@ -176,6 +176,7 @@ bool cluterm_mouse_wheel(Cluterm *, ClutermMouse *);
 bool cluterm_mouse_motion(Cluterm *, ClutermMouse *);
 bool cluterm_frame_ready(Cluterm *);
 
+Cell clutil_getcell(const ClutermSnapshot *, int, int);
 Rgb clutil_cellfg(const Cell *, const Theme *);
 Rgb clutil_cellbg(const Cell *, const Theme *);
 void clutil_snapshot_destroy(ClutermSnapshot *);

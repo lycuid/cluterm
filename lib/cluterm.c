@@ -130,6 +130,26 @@ static inline void snapshot_resize(ClutermSnapshot *snap, int rows, int cols)
     }
     snap->rows = rows, snap->cols = cols, snap->lines = lines;
     snap->dirty = realloc(snap->dirty, snap->rows * snap->cols * sizeof(bool));
+}
+
+void cluterm_snapshot(Cluterm *term, ClutermSnapshot *snap)
+{
+    assert(term != NULL);
+    ClutermBuffer *b = active_buffer(term);
+
+    if (b->rows != snap->rows || b->cols != snap->cols)
+        snapshot_resize(snap, b->rows, b->cols);
+
+    buffer_snapshot(b, snap->lines);
+
+    memcpy(&snap->cursor, &b->cursor, sizeof(ClutermCursor));
+    snap->cursor.y += b->scroll_offset;
+
+    memcpy(&snap->theme, &term->theme, sizeof(Theme));
+
+    memmove(snap->dirty, b->dirty,
+            snap->cols * snap->rows * sizeof(*snap->dirty));
+    memset(b->dirty, 0, b->rows * b->cols * sizeof(*b->dirty));
 
 #if DUMP_DIRTY_FRAME >= 1
     // {{{
@@ -156,26 +176,6 @@ static inline void snapshot_resize(ClutermSnapshot *snap, int rows, int cols)
     debug("----------------- Frame end -----------------\n");
     // }}}
 #endif
-}
-
-void cluterm_snapshot(Cluterm *term, ClutermSnapshot *snap)
-{
-    assert(term != NULL);
-    ClutermBuffer *b = active_buffer(term);
-
-    if (b->rows != snap->rows || b->cols != snap->cols)
-        snapshot_resize(snap, b->rows, b->cols);
-
-    buffer_snapshot(b, snap->lines);
-
-    memcpy(&snap->cursor, &b->cursor, sizeof(ClutermCursor));
-    snap->cursor.y += b->scroll_offset;
-
-    memcpy(&snap->theme, &term->theme, sizeof(Theme));
-
-    memmove(snap->dirty, b->dirty,
-            snap->cols * snap->rows * sizeof(*snap->dirty));
-    memset(b->dirty, 0, b->rows * b->cols * sizeof(*b->dirty));
 }
 
 ssize_t cluterm_paste(Cluterm *term, const char *text)
@@ -216,6 +216,18 @@ void cluterm_destroy(Cluterm *term)
     buffer_destroy(&term->buffer[0]);
     buffer_destroy(&term->buffer[1]);
     free(term);
+}
+
+Cell clutil_getcell(const ClutermSnapshot *snap, int y, int x)
+{
+    if (!BETWEEN(y, 0, snap->rows - 1) || !BETWEEN(x, 0, snap->cols - 1))
+        return DEFAULT_CELL(0);
+
+    Cell cell = snap->lines[y]->cells[x];
+    if (IS_SET(cell.attrs.state, CELL_SELECTION))
+        cell.attrs.fg = ColorBg(), cell.attrs.bg = ColorFg();
+
+    return cell;
 }
 
 Rgb clutil_cellfg(const Cell *cell, const Theme *theme)
