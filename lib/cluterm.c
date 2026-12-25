@@ -9,6 +9,15 @@
 #include <include/cluterm/debug.h>
 #include <unistd.h>
 
+int cluterm_internal__use_color = false;
+
+#if defined(__has_attribute) && __has_attribute(constructor)
+__attribute__((constructor)) static void cluterm_internal__bootstrap(void)
+{
+    cluterm_internal__use_color = isatty(fileno(SINK));
+}
+#endif
+
 Cluterm *cluterm_init(const ClutermConfig *config)
 {
 #if DEBUG_LVL >= 2 // {{{
@@ -216,6 +225,7 @@ void cluterm_destroy(Cluterm *term)
     buffer_destroy(&term->buffer[0]);
     buffer_destroy(&term->buffer[1]);
     free(term);
+    info("cluterm terminated.\n");
 }
 
 Cell clutil_getcell(const ClutermSnapshot *snap, int y, int x)

@@ -1,4 +1,3 @@
-#define _POSIX_C_SOURCE 200809l
 #include "fontutil.h"
 #include <assert.h>
 #include <cluterm/debug.h>
@@ -39,7 +38,7 @@ char *futil_filepath(const FontUtil *fconf, const Dpi *dpi, const char *family,
         FcPatternGetInteger(pat_got, FC_SIZE, 0, size) == FcResultMatch &&
         FcPatternGetString(pat_got, FC_FILE, 0, (FcChar8 **)&file) ==
             FcResultMatch) {
-        debug_1("font file: %s (%d).\n", file, *size);
+        debug_1("resolved font file: '%s' (%d).\n", file, *size);
         file = strdup(file);
     }
     FcPatternDestroy(pat_got); // free's up the allocated font file string.

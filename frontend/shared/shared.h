@@ -1,9 +1,14 @@
 #ifndef __SHARED_H__
 #define __SHARED_H__
 
+#include <unistd.h>
+
 #define die(code, ...)                                                         \
     do {                                                                       \
-        printf(__VA_ARGS__);                                                   \
+        fflush(stdout);                                                        \
+        fprintf(stderr, "exit(%d): ", code);                                   \
+        fprintf(stderr, __VA_ARGS__);                                          \
+        fflush(stderr);                                                        \
         exit(code);                                                            \
     } while (0)
 

@@ -1,4 +1,3 @@
-#define _POSIX_C_SOURCE 200809l
 #include "main.h"
 #include "glyph_cache.h"
 #include "keymapping.h"
@@ -15,12 +14,14 @@
 #include <sys/wait.h>
 #include <time.h>
 
-static GFX_Context ctx;
+static GFX_Context ctx = {0};
 const GFX_Context *gfx = &ctx; // exported as a global const ptr.
 
-static pty_t pty           = {0};
+static Pty pty             = {0};
 static Cluterm *term       = NULL;
 static SDL_mutex *vt_mutex = NULL;
+
+#define DEFAULT_DPI 92
 
 #define guard(mutex)                                                           \
     for (int i = (SDL_LockMutex(mutex), 1); i; i = (SDL_UnlockMutex(mutex), 0))
@@ -98,27 +99,14 @@ static inline void get_mouse_motion(ClutermMouse *mouse,
 void signal_child(__attribute__((unused)) int _)
 {
     pid_t pid;
-    while ((pid = waitpid(-1, NULL, WNOHANG)) > 0) {
+    // signals can coalesce, which forces us to have a looped wait, rather than
+    // single wait per signal.
+    while ((pid = waitpid(-1, NULL, WNOHANG)) > 0)
         if (pid == pty.shell)
             quit();
-    }
 }
 
 void signal_quit(__attribute__((unused)) int sig) { quit(); }
-
-static inline void *tryp(void *res)
-{
-    if (!res)
-        die(1, "%s\n", SDL_GetError());
-    return res;
-}
-
-static inline int tryn(int res)
-{
-    if (res < 0)
-        die(1, "%s\n", SDL_GetError());
-    return res;
-}
 
 void request_render(bool fresh)
 {
@@ -149,10 +137,29 @@ static inline void resize(int rows, int cols)
     request_render(1);
 }
 
+static inline void load_dpi(Dpi *dpi)
+{
+    int display = 0;
+    if (ctx.window) {
+        display = SDL_GetWindowDisplayIndex(ctx.window);
+        if (display == -1) {
+            error("display error: %s (defaulting to 0).\n", SDL_GetError());
+            display = 0;
+        }
+    }
+
+    if (SDL_GetDisplayDPI(display, &dpi->d, &dpi->h, &dpi->v) != 0) {
+        error("dpi error for display(%d): %s (defaulting to %d).\n", display,
+              SDL_GetError(), DEFAULT_DPI);
+        dpi->h = DEFAULT_DPI, dpi->v = DEFAULT_DPI, dpi->d = DEFAULT_DPI;
+    }
+}
+
 static inline void rebuild_gfx(void)
 {
-    Dpi dpi;
-    SDL_GetDisplayDPI(0, &dpi.d, &dpi.h, &dpi.v);
+    Dpi dpi = {0};
+    load_dpi(&dpi);
+
     unsigned int hdpi = lroundf(dpi.h), vdpi = lroundf(dpi.v);
 
     int size = ctx.config->font_size + ctx.f_zoom;
@@ -192,9 +199,11 @@ static inline void load_fonts(void)
     int size           = ctx.config->font_size;
     const char *family = ctx.config->font_family;
 
-    Dpi dpi;
-    SDL_GetDisplayDPI(0, &dpi.d, &dpi.h, &dpi.v);
+    Dpi dpi = {0};
+    load_dpi(&dpi);
 
+    info("loading font '%s' (%d).\n", ctx.config->font_family,
+         ctx.config->font_size);
     char *file = NULL;
     if ((file = futil_filepath(&futil, &dpi, family, "Regular", &size))) {
         ctx.fonts[FontRegular] = TTF_OpenFontDPI(file, size, dpi.h, dpi.v);
@@ -218,21 +227,29 @@ static inline void load_fonts(void)
 
 static inline void sdl_init(void)
 {
-    tryn(SDL_Init(SDL_INIT_VIDEO));
-    tryn(TTF_Init());
+    if (SDL_Init(SDL_INIT_VIDEO) < 0)
+        sdl_die();
+    if (TTF_Init() < 0)
+        sdl_die();
 
+    // need to load fonts, before spawning the window, to calculate grid size
+    // (which depends on font's average height/width) for the screen.
     load_fonts();
     calculate_font_metrics();
 
-    ctx.window = tryp(SDL_CreateWindow(
+    ctx.window = SDL_CreateWindow(
         ctx.config->title, 0, 0,
         ctx.f_width * ctx.config->cols + ctx.config->padding.left +
             ctx.config->padding.right,
         ctx.f_height * ctx.config->rows + ctx.config->padding.top +
             ctx.config->padding.bottom,
-        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE));
-    ctx.renderer =
-        tryp(SDL_CreateRenderer(ctx.window, -1, SDL_RENDERER_ACCELERATED));
+        SDL_WINDOW_RESIZABLE);
+    if (!ctx.window)
+        sdl_die();
+
+    ctx.renderer = SDL_CreateRenderer(ctx.window, -1, SDL_RENDERER_ACCELERATED);
+    if (!ctx.renderer)
+        sdl_die();
 
     int rows = ctx.config->rows, cols = ctx.config->cols;
 
@@ -315,6 +332,103 @@ static inline bool handle_keybinding(const SDL_KeyboardEvent *key)
     return handled;
 }
 
+static inline void handle_event_for_term_window(const SDL_Event *e)
+{
+    switch (e->type) {
+    case SDL_QUIT: quit(); break;
+
+    case SDL_WINDOWEVENT: {
+        const SDL_WindowEvent *win = &e->window;
+        switch (win->event) {
+        case SDL_WINDOWEVENT_EXPOSED: request_render(1); break;
+        case SDL_WINDOWEVENT_CLOSE: quit(); break;
+
+        case SDL_WINDOWEVENT_SIZE_CHANGED: {
+            ctx.resz.rows    = MAX((win->data2 - ctx.config->padding.top -
+                                 ctx.config->padding.bottom) /
+                                       ctx.f_height,
+                                   10),
+            ctx.resz.cols    = MAX((win->data1 - ctx.config->padding.left -
+                                 ctx.config->padding.right) /
+                                       ctx.f_width,
+                                   10);
+            ctx.resz.pending = 1;
+        } break;
+        }
+    } break;
+
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP: {
+        ClutermMouse mouse;
+        get_mouse_button(&mouse, &e->button);
+        guard(vt_mutex) { (void)cluterm_mouse_button(term, &mouse); }
+    } break;
+    case SDL_MOUSEWHEEL: {
+        ClutermMouse mouse;
+        get_mouse_wheel(&mouse, &e->wheel);
+        guard(vt_mutex) { (void)cluterm_mouse_wheel(term, &mouse); }
+    } break;
+    case SDL_MOUSEMOTION: {
+        ClutermMouse mouse;
+        get_mouse_motion(&mouse, &e->motion);
+        guard(vt_mutex) { (void)cluterm_mouse_motion(term, &mouse); }
+    } break;
+
+    case SDL_TEXTINPUT: {
+        const char *text = e->text.text;
+        size_t len       = strlen(text);
+        if (!len)
+            break;
+        if (get_keybinding_action(SDL_GetKeyFromName(text),
+                                  SDL_GetModState()) != ACTION_NONE)
+            break;
+        guard(vt_mutex) { (void)cluterm_textinput(term, text, len); }
+    } break;
+
+    case SDL_KEYDOWN: {
+        if (!handle_keybinding(&e->key)) {
+            ClutermKeyCode code = get_mapped_keycode(e->key.keysym.sym);
+            if (code != CLUTERM_KEYCODE_UNKNOWN) {
+                ClutermKey key = {
+                    .code = code,
+                    .mod  = get_mapped_mod(e->key.keysym.mod),
+                };
+                guard(vt_mutex) { (void)cluterm_keyinput(term, &key); }
+            }
+        }
+    } break;
+
+    default: break;
+    }
+}
+
+// why the hell, do 'I' have to write this?
+static inline Uint32 sdl_window_id(const SDL_Event *e)
+{
+    switch (e->type) {
+    case SDL_DROPBEGIN:    // fallthrough
+    case SDL_DROPCOMPLETE: // fallthrough
+    case SDL_DROPFILE:     // fallthrough
+    case SDL_DROPTEXT: return e->drop.windowID;
+    case SDL_KEYDOWN: // fallthrough
+    case SDL_KEYUP: return e->key.windowID;
+    case SDL_MOUSEBUTTONDOWN: // fallthrough
+    case SDL_MOUSEBUTTONUP: return e->button.windowID;
+    case SDL_MOUSEMOTION: return e->motion.windowID;
+    case SDL_MOUSEWHEEL: return e->wheel.windowID;
+    case SDL_TEXTEDITING: return e->edit.windowID;
+    case SDL_TEXTINPUT: return e->text.windowID;
+    case SDL_USEREVENT: return e->user.windowID;
+    case SDL_WINDOWEVENT: return e->window.windowID;
+    default: return 0;
+    }
+
+    switch (e->type) {
+    case SDL_TEXTINPUT: return e->text.windowID;
+    default: return 0; // no associated window
+    }
+}
+
 int main(int argc, char *const *argv)
 {
     signal(SIGCHLD, signal_child);
@@ -337,89 +451,24 @@ int main(int argc, char *const *argv)
     sdl_init();
     pty_spawn(&pty, cmd);
 
-    struct {
-        uint64_t last;
-        unsigned int rows, cols, pending : 1;
-    } resz = {0};
-
     vt_mutex           = SDL_CreateMutex();
     SDL_Thread *thread = SDL_CreateThread(pty_reader, NAME ":ptyread", NULL);
 
-    ClutermMouse mouse;
+    Uint32 term_window_id = SDL_GetWindowID(ctx.window);
+
     for (SDL_Event e; is_running();) {
 
         if (frame_tick(&ctx.frame))
             request_render(0);
 
-        if (resz.pending && since(&resz.last, FPS(2))) {
-            resz.pending = 0;
-            resize(resz.rows, resz.cols);
+        if (ctx.resz.pending && since(&ctx.resz.last, FPS(2))) {
+            ctx.resz.pending = 0;
+            resize(ctx.resz.rows, ctx.resz.cols);
         }
 
         while (SDL_PollEvent(&e)) {
-            switch (e.type) {
-            case SDL_QUIT: quit(); break;
-
-            case SDL_WINDOWEVENT: {
-                SDL_WindowEvent *win = &e.window;
-                switch (win->event) {
-                case SDL_WINDOWEVENT_EXPOSED: request_render(1); break;
-                case SDL_WINDOWEVENT_CLOSE: quit(); break;
-
-                case SDL_WINDOWEVENT_SIZE_CHANGED: {
-                    resz.rows    = MAX((win->data2 - ctx.config->padding.top -
-                                     ctx.config->padding.bottom) /
-                                           ctx.f_height,
-                                       10),
-                    resz.cols    = MAX((win->data1 - ctx.config->padding.left -
-                                     ctx.config->padding.right) /
-                                           ctx.f_width,
-                                       10);
-                    resz.pending = 1;
-                } break;
-                }
-            } break;
-
-            case SDL_MOUSEBUTTONDOWN:
-            case SDL_MOUSEBUTTONUP: {
-                get_mouse_button(&mouse, &e.button);
-                guard(vt_mutex) { (void)cluterm_mouse_button(term, &mouse); }
-            } break;
-            case SDL_MOUSEWHEEL: {
-                get_mouse_wheel(&mouse, &e.wheel);
-                guard(vt_mutex) { (void)cluterm_mouse_wheel(term, &mouse); }
-            } break;
-            case SDL_MOUSEMOTION: {
-                get_mouse_motion(&mouse, &e.motion);
-                guard(vt_mutex) { (void)cluterm_mouse_motion(term, &mouse); }
-            } break;
-
-            case SDL_TEXTINPUT: {
-                const char *text = e.text.text;
-                size_t len       = strlen(text);
-                if (!len)
-                    break;
-                if (get_keybinding_action(SDL_GetKeyFromName(text),
-                                          SDL_GetModState()) != ACTION_NONE)
-                    break;
-                guard(vt_mutex) { (void)cluterm_textinput(term, text, len); }
-            } break;
-
-            case SDL_KEYDOWN: {
-                if (!handle_keybinding(&e.key)) {
-                    ClutermKeyCode code = get_mapped_keycode(e.key.keysym.sym);
-                    if (code != CLUTERM_KEYCODE_UNKNOWN) {
-                        ClutermKey key = {
-                            .code = code,
-                            .mod  = get_mapped_mod(e.key.keysym.mod),
-                        };
-                        guard(vt_mutex) { (void)cluterm_keyinput(term, &key); }
-                    }
-                }
-            } break;
-
-            default: break;
-            }
+            if (sdl_window_id(&e) == term_window_id)
+                handle_event_for_term_window(&e);
         }
 
         bool frame_ready = false;
@@ -433,21 +482,19 @@ int main(int argc, char *const *argv)
 
     SDL_WaitThread(thread, NULL);
 
-    pty_destroy(&pty);
+    pty_cleanup(&pty);
     cluterm_destroy(term);
-    {
-        SDL_DestroyMutex(vt_mutex);
-        frame_destroy(&ctx.frame);
-        gcache_destroy();
-        destroy_fonts();
-        if (ctx.renderer)
-            SDL_DestroyRenderer(ctx.renderer);
-        if (ctx.window)
-            SDL_DestroyWindow(ctx.window);
-        TTF_Quit();
-        SDL_StopTextInput();
-        SDL_Quit();
-        debug_1("SDL cleanup: Done!.\n");
-    }
+    SDL_DestroyMutex(vt_mutex);
+    frame_destroy(&ctx.frame);
+    gcache_destroy();
+    destroy_fonts();
+    if (ctx.renderer)
+        SDL_DestroyRenderer(ctx.renderer);
+    if (ctx.window)
+        SDL_DestroyWindow(ctx.window);
+    TTF_Quit();
+    SDL_StopTextInput();
+    SDL_Quit();
+
     return 0;
 }

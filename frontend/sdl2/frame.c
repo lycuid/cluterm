@@ -4,7 +4,6 @@
 #include <SDL2/SDL.h>
 #include <cluterm.h>
 #include <cluterm/colors.h>
-#include <cluterm/debug.h>
 #include <shared.h>
 
 static struct {
@@ -25,7 +24,7 @@ static inline void canvas_resize(FrameCanvas *canvas, size_t w, size_t h)
                                         SDL_TEXTUREACCESS_TARGET, canvas->width,
                                         canvas->height);
     if (!canvas->texture)
-        die(1, "%s\n", SDL_GetError());
+        sdl_die();
 }
 
 static inline void background(Rgb bg, const SDL_Rect *rect)
@@ -41,7 +40,7 @@ static inline void underline(Rgb color, SDL_Rect rect, size_t sz)
     SDL_RenderFillRect(gfx->renderer, &rect);
 }
 
-debug_var static inline void bounding_box(int y, int x)
+static inline void bounding_box(int y, int x)
 {
     SDL_SetRenderDrawColor(gfx->renderer, UNPACK(0x434343), 0);
     SDL_RenderDrawRect(gfx->renderer, &(SDL_Rect){
