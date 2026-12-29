@@ -248,6 +248,9 @@ static inline void csi_decmode(Cluterm *term, CSI_Payload *csi, bool is_decset)
 
         // Bracketed paste mode.
         case 2004: UPDATE(term->mode, MODE_BRACKETED_PASTE, is_decset); break;
+
+        // Synchronized output mode.
+        case 2026: UPDATE(term->mode, MODE_SYNC_OUTPUT, is_decset); break;
         }
     }
 }

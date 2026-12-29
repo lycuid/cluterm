@@ -264,7 +264,11 @@ static inline void render(void)
     ClutermSnapshot *snap = &ctx.frame.snapshot;
     bool fresh            = fresh_render();
 
-    guard(vt_mutex) { cluterm_snapshot(term, snap); }
+    bool snapshot_received = true;
+    guard(vt_mutex) { snapshot_received = cluterm_snapshot(term, snap); }
+    if (!snapshot_received)
+        return;
+
     frame_canvas_update(&ctx.frame, fresh);
 
     SDL_SetRenderDrawColor(ctx.renderer, UNPACK(snap->theme.bg), 0);

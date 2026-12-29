@@ -13,7 +13,7 @@ typedef uint8_t ClutermMode;
 #define MODE_ALT_BUFFER      (1 << 2)
 #define MODE_ALT_SCROLL      (1 << 3)
 #define MODE_BRACKETED_PASTE (1 << 4)
-#define MODE_MOUSE_TRACKING  (1 << 5)
+#define MODE_SYNC_OUTPUT     (1 << 5)
 
 struct Cluterm {
     ClutermConfig config;

@@ -165,7 +165,7 @@ typedef struct Cluterm Cluterm;
 Cluterm *cluterm_init(const ClutermConfig *);
 void cluterm_set_actions(Cluterm *, ClutermActions);
 void cluterm_feed(Cluterm *, const uchar *, size_t);
-void cluterm_snapshot(Cluterm *, ClutermSnapshot *);
+bool cluterm_snapshot(Cluterm *, ClutermSnapshot *);
 ssize_t cluterm_paste(Cluterm *, const char *);
 void cluterm_resize(Cluterm *, int, int);
 void cluterm_destroy(Cluterm *);

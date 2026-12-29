@@ -141,9 +141,15 @@ static inline void snapshot_resize(ClutermSnapshot *snap, int rows, int cols)
     snap->dirty = realloc(snap->dirty, snap->rows * snap->cols * sizeof(bool));
 }
 
-void cluterm_snapshot(Cluterm *term, ClutermSnapshot *snap)
+bool cluterm_snapshot(Cluterm *term, ClutermSnapshot *snap)
 {
     assert(term != NULL);
+
+    // dec2026(active): current application has requested to defer frame
+    // rendering until synchronization is complete.
+    if (IS_SET(term->mode, MODE_SYNC_OUTPUT))
+        return false;
+
     ClutermBuffer *b = active_buffer(term);
 
     if (b->rows != snap->rows || b->cols != snap->cols)
@@ -185,6 +191,8 @@ void cluterm_snapshot(Cluterm *term, ClutermSnapshot *snap)
     debug("----------------- Frame end -----------------\n");
     // }}}
 #endif
+
+    return true;
 }
 
 ssize_t cluterm_paste(Cluterm *term, const char *text)
