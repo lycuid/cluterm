@@ -14,82 +14,85 @@ static inline int with_mods(int button, ClutermMod mod)
     return button;
 }
 
-static inline void report_sgrpixel(Cluterm *term, int cb, int x, int y,
-                                   bool pressed)
+static inline size_t encode_sgrpixel(char *buffer, int cb, int x, int y,
+                                     bool pressed)
 {
     // hovering state (no button pressed).
     bool hovering = IS_SET(cb, 3) && IS_SET(cb, 32);
 
-    char //
-        seq[32] = {0},
-        // reporting 'm' strictly for release, else report with 'M'.
-        final = hovering || pressed ? 'M' : 'm';
+    // reporting 'm' strictly for release, else report with 'M'.
+    char final = hovering || pressed ? 'M' : 'm';
 
-    sprintf(seq, "\x1b[<%d;%d;%d%c", cb, x, y, final);
-    cluterm_send(term, seq, strlen(seq));
+    return sprintf(buffer, "\x1b[<%d;%d;%d%c", cb, x, y, final);
 }
 
-static inline void report_x10(Cluterm *term, int cb, int cx, int cy)
+static inline size_t encode_x10(char *buffer, int cb, int cx, int cy)
 {
-    char seq[] = {'\x1b', '[', 'M', 32 + cb, 32 + cx, 32 + cy};
-    cluterm_send(term, seq, 6);
+    buffer[0] = '\x1b';
+    buffer[1] = '[';
+    buffer[2] = 'M';
+    buffer[3] = 32 + cb;
+    buffer[4] = 32 + cx;
+    buffer[5] = 32 + cy;
+    return 6;
 }
 
-static inline void report_utf8(Cluterm *term, int cb, int cx, int cy)
+static inline size_t encode_utf8(char *buffer, int cb, int cx, int cy)
 {
     if (cy > 2015 || cx > 2015)
-        return;
+        return 0;
 
     UTF8_String ucb = {0}, ux = {0}, uy = {0};
     utf8_encode(32 + cb, ucb);
     utf8_encode(32 + cx, ux);
     utf8_encode(32 + cy, uy);
 
-    char seq[32] = "\x1b[M";
-    strcat(seq, ucb);
-    strcat(seq, ux);
-    strcat(seq, uy);
-
-    cluterm_send(term, seq, strlen(seq));
+    memcpy(buffer, "\x1b[M", 3);
+    strcat(buffer, ucb);
+    strcat(buffer, ux);
+    strcat(buffer, uy);
+    return strlen(buffer);
 }
 
-static inline void report_sgr(Cluterm *term, int cb, int cx, int cy,
-                              bool pressed)
+static inline size_t encode_urxvt(char *buffer, int cb, int cx, int cy)
 {
-    report_sgrpixel(term, cb, cx, cy, pressed);
+    return sprintf(buffer, "\x1b[%d;%d;%dM", cb, cx, cy);
 }
 
-static inline void report_urxvt(Cluterm *term, int cb, int cx, int cy)
-{
-    char seq[32] = {0};
-    sprintf(seq, "\x1b[%d;%d;%dM", cb, cx, cy);
-    cluterm_send(term, seq, strlen(seq));
-}
-
-static inline void report(Cluterm *term, int cb, const ClutermMouse *m)
+static inline size_t encode(Cluterm *term, char *buffer, int cb,
+                            const ClutermMouse *m)
 {
     int cy = m->gridy + 1, cx = m->gridx + 1; // 1 based for cell grid.
-    int y = m->y, x = m->x;
 
     switch (term->mouse_report.encoding) {
     case ENC_LEGACY: {
         if (!m->pressed)
             cb = (cb & ~3) | 3;
-        report_x10(term, cb, cx, cy);
+        return encode_x10(buffer, cb, cx, cy);
     } break;
     case ENC_UTF8: {
         if (!m->pressed)
             cb = (cb & ~3) | 3;
-        report_utf8(term, cb, cx, cy);
+        return encode_utf8(buffer, cb, cx, cy);
     } break;
-    case ENC_SGR: report_sgr(term, cb, cx, cy, m->pressed); break;
+    case ENC_SGRPIXEL: cx = m->x, cy = m->y; // fallthrough
+    case ENC_SGR: return encode_sgrpixel(buffer, cb, cx, cy, m->pressed);
     case ENC_URXVT: {
         if (!m->pressed)
             cb = (cb & ~3) | 3;
-        report_urxvt(term, cb, cx, cy);
+        return encode_urxvt(buffer, cb, cx, cy);
     } break;
-    case ENC_SGRPIXEL: report_sgrpixel(term, cb, x, y, m->pressed); break;
     }
+    return 0;
+}
+
+static inline void report(Cluterm *term, int cb, const ClutermMouse *m)
+{
+    char buffer[32] = {0};
+    size_t n        = encode(term, buffer, cb, m);
+    if (n > 0 && memcmp(buffer, term->mouse_report.previous_report, n) != 0)
+        cluterm_send(term, buffer, n);
+    strcpy(term->mouse_report.previous_report, buffer);
 }
 
 static inline bool mouse_button_report(Cluterm *term, const ClutermMouse *mouse)

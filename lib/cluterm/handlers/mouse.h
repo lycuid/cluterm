@@ -19,6 +19,7 @@ typedef struct MouseReport {
         ENC_URXVT    = 1015,
         ENC_SGRPIXEL = 1016,
     } encoding;
+    char previous_report[32];
 } MouseReport;
 
 bool handle_mouse_button(Cluterm *, const ClutermMouse *);
